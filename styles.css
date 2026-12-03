@@ -126,10 +126,13 @@ option{background:var(--stage);color:var(--paper)}
   background:conic-gradient(from 200deg,var(--rim-a),var(--rim-b),var(--rim-a),color-mix(in srgb,var(--rim-a) 70%,black),var(--rim-b),var(--rim-a));
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bulb) 35%,transparent),inset 0 0 40px rgba(0,0,0,.55),0 40px 90px rgba(0,0,0,.55),0 0 140px color-mix(in srgb,var(--bulb) 14%,transparent)}
 .marquee::after{content:"";position:absolute;inset:6.2%;border-radius:50%;z-index:-1;background:var(--ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 80%,black)}
-#wheel{position:absolute;inset:6.5%;width:87%;height:87%;border-radius:50%;will-change:transform}
+/* The disc clips the rotating canvas, so its square corners never widen the page on phones. */
+.wheel-disc{position:absolute;inset:6.5%;border-radius:50%;overflow:hidden}
+#wheel{display:block;width:100%;height:100%;border-radius:50%;will-change:transform}
 .bulbs{position:absolute;inset:0;pointer-events:none}
-.bulbs i{position:absolute;inset:0;transform:rotate(calc(var(--i) * 360deg / var(--n)))}
-.bulbs i::after{content:"";position:absolute;top:1.15%;left:50%;width:2.5%;aspect-ratio:1;translate:-50% 0;border-radius:50%;
+/* Each bulb hangs on a thin strip from the centre to the rim; rotated strips stay inside the circle. */
+.bulbs i{position:absolute;top:0;left:48.75%;width:2.5%;height:50%;transform-origin:50% 100%;transform:rotate(calc(var(--i) * 360deg / var(--n)))}
+.bulbs i::after{content:"";position:absolute;top:2.3%;left:0;width:100%;aspect-ratio:1;border-radius:50%;
   background:radial-gradient(circle at 38% 34%,#fffbea 0 18%,var(--bulb) 46%,var(--bulb-deep) 100%);
   box-shadow:0 0 6px var(--bulb),0 0 16px color-mix(in srgb,var(--bulb) 55%,transparent)}
 .bulbs i:nth-child(even)::after{opacity:.82}
