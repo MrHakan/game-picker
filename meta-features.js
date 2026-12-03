@@ -12,38 +12,12 @@ const fmtMin=m=>m<60?`${Math.round(m)}m`:`${Math.floor(m/60)}h ${Math.round(m%60
 const dayKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const gameById=id=>GAMES.find(g=>g.appid===+id);
 const tagNames=['souls','strategy','medieval','sandbox','story','chill','sweat','brainoff','explore','multi'];
-const tagLabel=t=>({souls:'Souls',strategy:'Strategy',medieval:'Medieval',sandbox:'Sandbox',story:'Story',chill:'Chill',sweat:'Competitive',brainoff:'Brain Off',explore:'Exploration',multi:'Multiplayer'}[t]||t);
+const tagLabel=t=>({souls:'Souls',strategy:'Strategy',medieval:'Medieval',sandbox:'Sandbox',story:'Story',chill:'Chill',sweat:'Competitive',brainoff:'Brain off',explore:'Exploration',multi:'Multiplayer'}[t]||t);
 const now=()=>Date.now();
 const weekAgo=()=>now()-7*86400000;
 let installPrompt=null,sessionTimer=null;
 
 function injectUI(){
-  const stats=q('.stats');
-  if(stats&&!q('#metaLauncher')){
-    const el=document.createElement('section');el.id='metaLauncher';el.className='panel meta-launcher';
-    el.innerHTML=`<div class="meta-title"><h2>🎮 Game Command Center</h2><p>Challenges, sessions, taste learning, arcade modes and backlog analytics.</p></div><div class="meta-actions">
-      <button class="meta-btn" data-meta="daily">Daily <span class="meta-badge" id="dailyStreakBadge">0🔥</span></button>
-      <button class="meta-btn" data-meta="bingo">Bingo</button><button class="meta-btn" data-meta="dashboard">Dashboard</button>
-      <button class="meta-btn" data-meta="sessions">Sessions</button><button class="meta-btn" data-meta="taste">Taste</button>
-      <button class="meta-btn" data-meta="graveyard">Graveyard</button><button class="meta-btn" data-meta="arcade">Arcade</button>
-      <button class="meta-btn" data-meta="collections">Collections</button><button class="meta-btn" data-meta="backup">Sync / App</button>
-    </div>`;
-    stats.insertAdjacentElement('afterend',el);
-  }
-  if(!q('#metaModal')) document.body.insertAdjacentHTML('beforeend',`<div class="meta-modal" id="metaModal"><div class="meta-card"><div class="meta-head"><h3 id="metaTitle">Command Center</h3><button class="small-btn" id="metaClose">Close</button></div><div class="meta-body" id="metaBody"></div></div></div>`);
-  if(!q('#sessionBanner')) document.body.insertAdjacentHTML('beforeend',`<div class="session-banner" id="sessionBanner"><strong id="sessionGame">Session</strong><span class="session-time" id="sessionTime">00:00</span><button class="small-btn" id="sessionStop">Stop</button></div><div class="meta-toast" id="metaToast"></div>`);
-  const grid=q('.decision-grid');
-  if(grid&&!q('#energyLevel')){
-    const anchor=grid.querySelector('.toggle-group');
-    const energy=document.createElement('div');energy.className='control-group device-extra';energy.innerHTML=`<label>ENERGY LEVEL</label><select id="energyLevel"><option value="dead">Dead</option><option value="normal">Normal</option><option value="locked">Locked In</option></select>`;
-    const device=document.createElement('div');device.className='control-group device-extra';device.innerHTML=`<label>DEVICE</label><select id="deviceMode"><option value="any">Any</option><option value="handheld">Handheld</option><option value="controller">Controller</option><option value="kbm">Keyboard + Mouse</option></select>`;
-    const mods=document.createElement('div');mods.className='control-group wide';mods.innerHTML=`<label>WHEEL MODIFIERS</label><div class="modifier-chips" id="modifierChips">
-      <button class="modifier-chip" data-mod="unplayed">Only Unplayed</button><button class="modifier-chip" data-mod="under5">Under 5h</button><button class="modifier-chip" data-mod="rating90">90%+</button><button class="modifier-chip" data-mod="forgotten">Forgotten</button><button class="modifier-chip" data-mod="nomulti">No Multiplayer</button>
-    </div>`;
-    grid.insertBefore(energy,anchor);grid.insertBefore(device,anchor);grid.insertBefore(mods,anchor);
-  }
-  const actions=q('#result .actions');
-  if(actions&&!q('#whyBtn')) actions.insertAdjacentHTML('afterbegin','<button class="icon-btn" id="whyBtn" title="Why this game?">Why?</button><button class="icon-btn" id="launchSteam" title="Launch in Steam">Launch</button>');
   q('#energyLevel').value=gp.settings.energy||'normal';q('#deviceMode').value=gp.settings.device||'any';
   syncModifierUI();syncShipClass();updateDailyBadge();syncSession();
 }
@@ -65,9 +39,9 @@ currentPool=function(){
   if(mods.has('under5'))arr=arr.filter(g=>g.hours<5);
   if(mods.has('rating90'))arr=arr.filter(g=>(g.rating||0)>=90);
   if(mods.has('forgotten'))arr=arr.filter(g=>g.hours<1&&meta(g).archaeology>=20);
-  if(mods.has('nomulti'))arr=arr.filter(g=>!meta(g).tags.has('multi'));
+  if(mods.has('nomulti'))arr=arr.filter(g=>!meta(g).mpOnly);
   if(gp.settings.energy==='dead')arr=arr.filter(g=>meta(g).session==='quick'||meta(g).tags.has('chill')||meta(g).tags.has('brainoff'));
-  if(gp.settings.shipMode)arr=arr.filter(g=>!meta(g).tags.has('multi'));
+  if(gp.settings.shipMode)arr=arr.filter(g=>!meta(g).mpOnly);
   if(ev?.type==='jail')arr=arr.filter(g=>(state.dodges[g.appid]||0)>=5);
   if(ev?.type==='rating')arr=arr.filter(g=>(g.rating||0)>=90);
   if(ev?.type==='forgotten')arr=arr.filter(g=>g.hours<1);
@@ -78,8 +52,8 @@ smartWeight=function(g){
   let w=originalWeight(g),m=meta(g);
   if(gp.settings.energy==='locked'&&(m.tags.has('sweat')||m.tags.has('souls')||m.tags.has('strategy')||m.session==='long'))w+=15;
   if(gp.settings.energy==='dead'&&(m.tags.has('chill')||m.tags.has('brainoff')||m.session==='quick'))w+=18;
-  if(gp.settings.device==='handheld'){if(m.session==='quick'||m.tags.has('chill')||m.tags.has('brainoff'))w+=16;if(m.tags.has('strategy')&&m.session==='long')w-=10}
-  if(gp.settings.device==='controller'&&(m.tags.has('souls')||m.tags.has('story')||m.tags.has('explore')))w+=15;
+  if(gp.settings.device==='handheld'){if(m.session==='quick'||m.tags.has('chill')||m.tags.has('brainoff'))w+=16;if(g.ctl)w+=6;if(m.tags.has('strategy')&&m.session==='long')w-=10}
+  if(gp.settings.device==='controller'){if(g.ctl===2||m.tags.has('souls')||m.tags.has('story')||m.tags.has('explore'))w+=15;if(g.ctl===0&&!m.tags.has('souls'))w-=8}
   if(gp.settings.device==='kbm'&&(m.tags.has('strategy')||m.tags.has('sweat')||m.tags.has('sandbox')))w+=15;
   return Math.max(1,w);
 };
@@ -118,8 +92,8 @@ function renderSessions(root){
 /* Taste profile + why */
 function tasteScores(){const scores=Object.fromEntries(tagNames.map(t=>[t,0]));for(const g of GAMES){const m=meta(g),f=state.feedback[g.appid]||{};for(const t of m.tags){if(scores[t]==null)continue;scores[t]+=Math.min(g.hours,25)*.5+(f.love||0)*18+(f.play||0)*5+(state.favs.has(g.appid)?8:0)+(state.pins.has(g.appid)?5:0)}}return scores}
 function renderTaste(root){const scores=tasteScores(),max=Math.max(1,...Object.values(scores)),sorted=Object.entries(scores).sort((a,b)=>b[1]-a[1]);root.innerHTML=`<div class="meta-panel"><h4>Your learned taste profile</h4><p>Built from Steam playtime plus your Play/Loved/Favorite/Pin behavior inside this app.</p><div class="taste-list">${sorted.map(([t,v])=>`<div class="taste-line"><b>${tagLabel(t)}</b><div class="meta-bar"><span style="width:${Math.round(v/max*100)}%"></span></div><strong>${Math.round(v/max*100)}%</strong></div>`).join('')}</div></div>`}
-function weightBreakdown(g){const f=state.feedback[g.appid]||{},m=meta(g),rows=[];rows.push(['Base recommendation',Math.round((g.score||50)-42)]);rows.push(['SteamDB rating',Math.round(((g.rating||70)-65)*.35)]);const learned=(f.play||0)*8+(f.love||0)*22-(f.skip||0)*12-(f.notToday||0)*5;if(learned)rows.push(['Your learned behavior',learned]);if(state.favs.has(g.appid))rows.push(['Favorite',10]);if(state.pins.has(g.appid))rows.push(['Pinned',18]);if((state.dodges[g.appid]||0)>=5)rows.push(['Game Jail pressure',12]);if(gp.settings.energy==='dead'&&(m.tags.has('chill')||m.tags.has('brainoff')||m.session==='quick'))rows.push(['Low-energy fit',18]);if(gp.settings.energy==='locked'&&(m.tags.has('sweat')||m.tags.has('souls')||m.tags.has('strategy')))rows.push(['Locked-in fit',15]);if(gp.settings.device==='controller'&&(m.tags.has('souls')||m.tags.has('story')||m.tags.has('explore')))rows.push(['Controller fit',15]);if(gp.settings.device==='handheld'&&m.session==='quick')rows.push(['Handheld fit',16]);return rows}
-function renderWhy(root){const g=state.result;if(!g){root.innerHTML='<div class="empty">Spin a game first.</div>';return}const rows=weightBreakdown(g),tags=[...meta(g).tags].map(tagLabel);root.innerHTML=`<div class="daily-hero"><img src="${img(g)}"><div><h3>${esc(g.name)}</h3><p>${tags.length?tags.join(' · '):'General'} · ${meta(g).session} session · ${fmtHours(g.hours)}</p><p><strong>Why:</strong> ${g.hours<2?'It is still largely unexplored in your library. ':''}${(g.rating||0)>=88?'It has a strong SteamDB rating. ':''}${state.favs.has(g.appid)||state.pins.has(g.appid)?'You explicitly marked interest in it. ':''}${(state.dodges[g.appid]||0)>=5?'You keep dodging it, so Game Jail is pushing back. ':''}</p></div></div><div class="meta-panel"><h4>Decision score breakdown</h4><div class="why-breakdown">${rows.map(([n,v])=>`<div class="why-line"><span>${n}</span><strong class="${v>=0?'pos':'neg'}">${v>=0?'+':''}${v}</strong></div>`).join('')}<div class="why-line"><span>Current smart weight</span><strong class="pos">${Math.round(smartWeight(g))}</strong></div></div></div>`}
+function weightBreakdown(g){const f=state.feedback[g.appid]||{},m=meta(g),rows=[];rows.push(['Base recommendation',Math.round((g.score||50)-42)]);rows.push(['SteamDB rating',Math.round(((g.rating||70)-65)*.35)]);const learned=(f.play||0)*8+(f.love||0)*22-(f.skip||0)*12-(f.notToday||0)*5;if(learned)rows.push(['Your learned behavior',learned]);if(state.favs.has(g.appid))rows.push(['Favorite',10]);if(state.pins.has(g.appid))rows.push(['Pinned',18]);if((state.dodges[g.appid]||0)>=5)rows.push(['Game Jail pressure',12]);if(gp.settings.energy==='dead'&&(m.tags.has('chill')||m.tags.has('brainoff')||m.session==='quick'))rows.push(['Low-energy fit',18]);if(gp.settings.energy==='locked'&&(m.tags.has('sweat')||m.tags.has('souls')||m.tags.has('strategy')))rows.push(['Locked-in fit',15]);if(gp.settings.device==='controller'&&(g.ctl===2||m.tags.has('souls')||m.tags.has('story')||m.tags.has('explore')))rows.push([g.ctl===2?'Full controller support':'Controller fit',15]);if(gp.settings.device==='controller'&&g.ctl===0&&!m.tags.has('souls'))rows.push(['No controller support listed',-8]);if(gp.settings.device==='handheld'&&(m.session==='quick'||m.tags.has('chill')||m.tags.has('brainoff')))rows.push(['Handheld fit',16]);if(gp.settings.device==='handheld'&&g.ctl)rows.push(['Controller support',6]);return rows}
+function renderWhy(root){const g=state.result;if(!g){root.innerHTML='<div class="empty">Spin a game first.</div>';return}const rows=weightBreakdown(g),tags=[...meta(g).tags].map(tagLabel);root.innerHTML=`<div class="daily-hero"><img src="${img(g)}"><div><h3>${esc(g.name)}</h3><p>${tags.length?tags.join(' · '):'General'} · ${meta(g).session} session · ${fmtHours(g.hours)}</p>${(g.tags||[]).length?`<p class="muted">Steam tags: ${g.tags.map(esc).join(', ')}</p>`:''}<p><strong>Why:</strong> ${g.hours<2?'It is still largely unexplored in your library. ':''}${(g.rating||0)>=88?'It has a strong SteamDB rating. ':''}${state.favs.has(g.appid)||state.pins.has(g.appid)?'You explicitly marked interest in it. ':''}${(state.dodges[g.appid]||0)>=5?'You keep dodging it, so Game Jail is pushing back. ':''}</p></div></div><div class="meta-panel"><h4>Decision score breakdown</h4><div class="why-breakdown">${rows.map(([n,v])=>`<div class="why-line"><span>${n}</span><strong class="${v>=0?'pos':'neg'}">${v>=0?'+':''}${v}</strong></div>`).join('')}<div class="why-line"><span>Current smart weight</span><strong class="pos">${Math.round(smartWeight(g))}</strong></div></div></div>`}
 
 /* Dashboard / heatmap / achievements */
 function statusCounts(){const c={unplayed:0,tried:0,playing:0,finished:0,dropped:0};GAMES.forEach(g=>c[getStatus(g)]++);return c}
@@ -128,7 +102,8 @@ function bingoLines(){const done=i=>i===12||gp.bingo[i];let lines=0;for(let r=0;
 function achievements(){const c=statusCounts(),tracked=gp.sessions.reduce((a,s)=>a+s.minutes,0),night=gp.sessions.some(s=>{const h=new Date(s.start).getHours();return h>=23||h<5});return [
  ['🎡','First Spin',state.history.length>=1],['🧭','Backlog Explorer',state.history.length>=25],['⏱','Session Starter',gp.sessions.length>=1],['📆','Habit Forming',gp.sessions.length>=5],['🕙','Ten Tracked Hours',tracked>=600],['🏁','First Finish',c.finished>=1],['🏆','Closer',c.finished>=5],['⭐','Collector of Favorites',state.favs.size>=10],['⚰️','Resurrection',gp.resurrections>=1],['🔥','Daily Streak x3',dailyStreak()>=3],['🟩','Bingo!',bingoLines()>=1],['📚','Curator',Object.keys(gp.collections).length>=1],['🌙','Night Owl',night],['🛋','Marathon',gp.sessions.some(s=>s.minutes>=180)],['❓','Mystery Player',!!gp.flags.mystery]
  ]}
-function renderDashboard(root){const c=statusCounts(),tracked=gp.sessions.reduce((a,s)=>a+s.minutes,0),heat=heatData();root.innerHTML=`<div class="meta-grid"><div class="meta-panel"><h4>Finished</h4><div class="meta-kpi">${c.finished}</div><p>${c.playing} currently playing</p></div><div class="meta-panel"><h4>Unplayed</h4><div class="meta-kpi">${c.unplayed}</div><p>${c.tried} tried · ${c.dropped} dropped</p></div><div class="meta-panel"><h4>Tracked time</h4><div class="meta-kpi">${fmtMin(tracked)}</div><p>${gp.sessions.length} app sessions</p></div></div><h3>84-day play heatmap</h3><div class="heatmap">${heat.map(([k,v])=>`<span class="heat" data-level="${v>=180?4:v>=90?3:v>=30?2:v>0?1:0}" title="${k}: ${fmtMin(v)}"></span>`).join('')}</div><h3>Achievements</h3><div class="achievement-grid">${achievements().map(([i,n,u])=>`<div class="achievement ${u?'unlocked':''}"><strong>${i} ${n}</strong><small>${u?'Unlocked':'Locked'}</small></div>`).join('')}</div>`}
+function libraryFacts(){const never=GAMES.filter(g=>g.hours===0),value=never.reduce((a,g)=>a+(g.price||0),0),tagCount={};never.forEach(g=>(g.tags||[]).forEach(t=>tagCount[t]=(tagCount[t]||0)+1));const top=Object.entries(tagCount).sort((a,b)=>b[1]-a[1]).slice(0,8),played=GAMES.filter(g=>g.hours>0).length,most=[...GAMES].sort((a,b)=>b.hours-a.hours).slice(0,5);return {never,value,top,played,most}}
+function renderDashboard(root){const c=statusCounts(),tracked=gp.sessions.reduce((a,s)=>a+s.minutes,0),heat=heatData(),lib=libraryFacts();root.innerHTML=`<h3 class="meta-section">Your Steam library</h3><div class="meta-grid"><div class="meta-panel"><h4>Played at least once</h4><div class="meta-kpi">${Math.round(lib.played/GAMES.length*100)}%</div><p>${lib.played} of ${GAMES.length} games</p></div><div class="meta-panel"><h4>Never launched</h4><div class="meta-kpi">${lib.never.length}</div><p>${lib.value?`About $${Math.round(lib.value).toLocaleString()} at today's prices`:'No price data'}</p></div><div class="meta-panel"><h4>Most played</h4><ol class="meta-list">${lib.most.map(g=>`<li><span>${esc(g.name)}</span><b>${Math.round(g.hours)}h</b></li>`).join('')}</ol></div></div>${lib.top.length?`<div class="meta-panel"><h4>What the never-launched pile is made of</h4><div class="tag-cloud">${lib.top.map(([t,n])=>`<span>${esc(t)} <b>${n}</b></span>`).join('')}</div></div>`:''}<h3 class="meta-section">In this app</h3><div class="meta-grid"><div class="meta-panel"><h4>Finished</h4><div class="meta-kpi">${c.finished}</div><p>${c.playing} currently playing</p></div><div class="meta-panel"><h4>Unplayed</h4><div class="meta-kpi">${c.unplayed}</div><p>${c.tried} tried · ${c.dropped} dropped</p></div><div class="meta-panel"><h4>Tracked time</h4><div class="meta-kpi">${fmtMin(tracked)}</div><p>${gp.sessions.length} app sessions</p></div></div><h3>84-day play heatmap</h3><div class="heatmap">${heat.map(([k,v])=>`<span class="heat" data-level="${v>=180?4:v>=90?3:v>=30?2:v>0?1:0}" title="${k}: ${fmtMin(v)}"></span>`).join('')}</div><h3>Achievements</h3><div class="achievement-grid">${achievements().map(([i,n,u])=>`<div class="achievement ${u?'unlocked':''}"><strong>${i} ${n}</strong><small>${u?'Unlocked':'Locked'}</small></div>`).join('')}</div>`}
 
 /* Bingo */
 const BINGO=[

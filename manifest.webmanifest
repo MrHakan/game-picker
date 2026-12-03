@@ -1,12 +1,12 @@
 {
-  "name": "MrHakan Game Picker",
-  "short_name": "Game Picker",
-  "description": "A personal Steam backlog decision engine with smart wheels, sessions, challenges and offline mode.",
+  "name": "Steam Backlog Picker",
+  "short_name": "Backlog Picker",
+  "description": "Spin a wheel of your Steam library and decide what to play tonight. Works offline.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#091018",
-  "theme_color": "#091018",
+  "background_color": "#120f1d",
+  "theme_color": "#120f1d",
   "orientation": "any",
   "categories": ["games", "utilities"],
   "icons": [

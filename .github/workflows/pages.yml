@@ -25,25 +25,33 @@ jobs:
           node --check app.js
           node --check meta-features.js
           node --check sw.js
-      - name: Check referenced UI elements and PWA files
+          node --check library.js
+          python -m py_compile tools/update_library.py
+      - name: Check library data, UI elements and offline files
         run: |
+          node -e "global.window={};require('./library.js');const g=window.GAMES;if(!Array.isArray(g)||g.length<100)throw new Error('library.js has no games');const bad=g.filter(x=>!x.appid||!x.name||typeof x.hours!=='number'||!x.tier);if(bad.length)throw new Error('Malformed games: '+bad.slice(0,5).map(x=>x.name||x.appid).join(', '));console.log('Library: '+g.length+' games')"
           python - <<'PY'
           import re
           from pathlib import Path
-          js = Path('app.js').read_text(encoding='utf-8')
           html = Path('index.html').read_text(encoding='utf-8')
-          ids = set(re.findall(r"\$\('#([A-Za-z0-9_-]+)", js))
           html_ids = set(re.findall(r'id="([^"]+)"', html))
-          missing = sorted(ids - html_ids)
+          used = set(re.findall(r"\$\('#([A-Za-z0-9_-]+)", Path('app.js').read_text(encoding='utf-8')))
+          # Elements meta-features.js expects on the page (its other ids are created inside the Command Center dialog).
+          used |= {'metaLauncher', 'dailyStreakBadge', 'metaModal', 'metaTitle', 'metaClose', 'metaBody', 'sessionBanner',
+                   'sessionGame', 'sessionTime', 'sessionStop', 'metaToast', 'energyLevel', 'deviceMode', 'modifierChips',
+                   'whyBtn', 'launchSteam'}
+          missing = sorted(used - html_ids)
           if missing:
-              raise SystemExit('Missing HTML ids used by app.js: ' + ', '.join(missing))
-          required = ['manifest.webmanifest','icon.svg','meta-features.css','meta-features.js','sw.js']
-          absent = [p for p in required if not Path(p).exists()]
+              raise SystemExit('Missing HTML ids: ' + ', '.join(missing))
+          sw = Path('sw.js').read_text(encoding='utf-8')
+          core = re.findall(r"'\./([^']+)'", sw)
+          absent = [p for p in core if not Path(p).exists()]
           if absent:
-              raise SystemExit('Missing command-center/PWA files: ' + ', '.join(absent))
-          if 'meta-features.js' not in html or 'manifest.webmanifest' not in html:
-              raise SystemExit('Command center or PWA manifest is not loaded by index.html')
-          print(f'Validated {len(ids)} core UI ids and PWA assets')
+              raise SystemExit('sw.js caches files that do not exist: ' + ', '.join(absent))
+          for asset in ['library.js', 'app.js', 'meta-features.js', 'styles.css', 'manifest.webmanifest']:
+              if asset not in html:
+                  raise SystemExit(asset + ' is not loaded by index.html')
+          print(f'Validated {len(used)} UI ids and {len(core)} offline files')
           PY
 
   deploy:

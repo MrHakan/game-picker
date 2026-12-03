@@ -3,100 +3,219 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-<meta name="theme-color" content="#091018" />
-<title>MrHakan · Steam Backlog Picker</title>
+<meta name="theme-color" content="#120f1d" />
+<meta name="description" content="MrHakan's Steam backlog picker: spin a wheel of 980 owned games, filtered by time, mood and rating." />
+<title>Steam Backlog Picker · MrHakan</title>
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="preload" href="fonts/big-shoulders-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="fonts/instrument-sans-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preconnect" href="https://shared.fastly.steamstatic.com" crossorigin />
 <link rel="stylesheet" href="styles.css" />
-<link rel="stylesheet" href="mobile.css" />
-<link rel="stylesheet" href="mode-visuals.css" />
-<link rel="stylesheet" href="meta-features.css" />
 </head>
-<body data-theme="steam">
+<body data-theme="marquee">
+<a class="skip-link" href="#spin">Skip to the wheel</a>
 <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
 <div class="app">
-  <header class="top">
-    <div class="brand"><h1>Steam Backlog Picker</h1><p>MrHakan's personal “what do I play?” decision engine.</p></div>
-    <div class="top-tools">
-      <button class="small-btn" id="jailBtn">🚔 Game Jail <span id="jailCount">0</span></button>
-      <button class="small-btn" id="historyBtn">History</button>
-      <div class="steam-pill">SteamID64 · 76561198301409570</div>
+  <header class="masthead">
+    <div class="brand">
+      <h1 class="wordmark">Steam Backlog <em>Picker</em></h1>
+      <p class="profile-line" id="profileLine">mrhakan's library</p>
+    </div>
+    <dl class="scoreboard" aria-label="Library totals">
+      <div><dt>games</dt><dd id="sGames">–</dd></div>
+      <div><dt>hours played</dt><dd id="sHours">–</dd></div>
+      <div><dt>never launched</dt><dd id="sProgress">–</dd></div>
+      <div><dt>on the wheel</dt><dd id="sPool">–</dd></div>
+    </dl>
+    <div class="masthead-tools">
+      <button class="btn" id="historyBtn" type="button">History</button>
+      <button class="btn" id="jailBtn" type="button">Game Jail <span class="count" id="jailCount">0</span></button>
     </div>
   </header>
 
-  <section class="stats">
-    <div class="stat"><b id="sGames"></b><span>SteamDB entries</span></div>
-    <div class="stat"><b id="sHours"></b><span>hours played</span></div>
-    <div class="stat"><b id="sProgress"></b><span>app-tracked unplayed</span></div>
-    <div class="stat"><b id="sPool"></b><span>currently on wheel</span></div>
-  </section>
-
-  <section class="decision-bar panel">
-    <div class="panel-head"><h2>Tonight setup</h2><div class="decision-summary" id="decisionSummary"></div></div>
-    <div class="decision-grid">
-      <div class="control-group wide"><label>TONIGHT MODE</label><div class="segmented" id="timeMode">
-        <button data-value="any" class="active">Any</button><button data-value="30">30m</button><button data-value="60">1h</button><button data-value="180">2–3h</button><button data-value="night">All Night</button>
-      </div></div>
-      <div class="control-group wide"><label>MOOD</label><div class="segmented wrap" id="moodMode">
-        <button data-value="any" class="active">Anything</button><button data-value="chill">Chill</button><button data-value="sweat">Sweat</button><button data-value="story">Story</button><button data-value="explore">Exploration</button><button data-value="brainoff">Brain Off</button><button data-value="souls">Souls Pain</button><button data-value="multi">Multiplayer</button>
-      </div></div>
-      <div class="control-group"><label>RISK LEVEL</label><select id="riskLevel"><option value="safe">Safe Pick</option><option value="balanced" selected>Balanced</option><option value="wildcard">Wildcard</option><option value="chaos">Chaos</option></select></div>
-      <div class="control-group"><label>SPECIAL MODE</label><select id="specialMode"><option value="none">None</option><option value="archaeology">Backlog Archaeology</option><option value="hidden">Hidden Gem</option><option value="finish">Finish What You Started</option></select></div>
-      <div class="control-group"><label>RECENT PICK PROTECTION</label><select id="recentProtection"><option value="0">Off</option><option value="10" selected>Last 10</option><option value="20">Last 20</option></select></div>
-      <div class="control-group"><label>COOLDOWN WHEN “NOT TODAY”</label><select id="cooldownDuration"><option value="1">1 day</option><option value="7" selected>1 week</option><option value="30">1 month</option></select></div>
-      <div class="control-group"><label>WHEEL THEME</label><select id="themeSelect"><option value="steam">Steam</option><option value="bonfire">Dark Souls · Bonfire</option><option value="casino">Casino</option><option value="retro">Retro Arcade</option></select></div>
-      <div class="control-group"><label>PRESET</label><select id="presetSelect"><option value="">Choose preset…</option><option value="souls">Souls Night</option><option value="strategy">Strategy Night</option><option value="medieval">Medieval</option><option value="sandbox">Sandbox</option><option value="story">Story Game</option><option value="coop">Co-op</option><option value="hidden">Hidden Gem</option></select></div>
-      <div class="toggle-group"><label><input type="checkbox" id="noReroll"> 🔒 No Reroll · 30m commitment</label><label><input type="checkbox" id="soundEnabled" checked> 🔊 Sound</label></div>
+  <nav class="command-bar" id="metaLauncher" aria-label="Command Center">
+    <span class="command-label">Command Center</span>
+    <div class="command-scroll">
+      <button class="meta-btn" type="button" data-meta="daily">Daily <span class="meta-badge" id="dailyStreakBadge">0🔥</span></button>
+      <button class="meta-btn" type="button" data-meta="arcade">Arcade</button>
+      <button class="meta-btn" type="button" data-meta="bingo">Bingo</button>
+      <button class="meta-btn" type="button" data-meta="sessions">Sessions</button>
+      <button class="meta-btn" type="button" data-meta="dashboard">Dashboard</button>
+      <button class="meta-btn" type="button" data-meta="taste">Taste</button>
+      <button class="meta-btn" type="button" data-meta="collections">Collections</button>
+      <button class="meta-btn" type="button" data-meta="graveyard">Graveyard</button>
+      <button class="meta-btn" type="button" data-meta="backup">Backup &amp; app</button>
     </div>
-  </section>
+  </nav>
 
-  <div class="layout">
-    <section class="panel wheel-panel">
-      <div class="panel-head"><h2>🎡 What are we playing?</h2><div class="mini-actions"><button class="small-btn" id="draftBtn">PICK 3</button><button class="small-btn" id="pinnedWheelBtn">📌 Pinned Wheel</button></div></div>
-      <div class="panel-body">
-        <div class="commitment" id="commitmentBar"><strong>NO REROLL ACTIVE</strong><span id="commitmentText"></span></div>
-        <div class="wheel-wrap"><div class="wheel-box"><div class="pointer"></div><canvas id="wheel" width="760" height="760"></canvas><div class="hub">SPIN</div></div></div>
-        <div class="wheel-actions"><button class="spin" id="spin">SPIN THE BACKLOG</button><button class="randomize" id="randomize">RANDOMIZE</button></div>
+  <main class="stage">
+    <section class="wheel-stage" aria-label="The wheel">
+      <div class="commitment" id="commitmentBar" role="status"><strong>No reroll</strong><span id="commitmentText"></span></div>
+      <div class="marquee" id="marquee">
+        <div class="bulbs" id="bulbs" aria-hidden="true"></div>
+        <div class="pointer" id="pointer" aria-hidden="true"><span></span></div>
+        <canvas id="wheel" width="1000" height="1000" role="img" aria-label="Wheel of games"></canvas>
+        <button class="hub" id="hubSpin" type="button" aria-label="Spin the wheel">Spin</button>
+      </div>
+      <div class="wheel-actions">
+        <button class="spin" id="spin" type="button">Spin the backlog</button>
+        <button class="btn randomize" id="randomize" type="button" title="Shortcut: R">Reshuffle</button>
+      </div>
+      <p class="pool" id="poolText" aria-live="polite"></p>
+      <div class="wheel-extras">
+        <button class="btn ghost" id="draftBtn" type="button">Pick 3, then spin</button>
+        <button class="btn ghost" id="pinnedWheelBtn" type="button">Pinned games only</button>
+      </div>
+      <p class="hint"><kbd>Space</kbd> spin · <kbd>R</kbd> reshuffle · <kbd>F</kbd> favorite the pick</p>
+    </section>
 
-        <div class="result" id="result">
-          <img id="resultImg" alt="Selected game cover">
-          <div class="result-main"><div class="result-flags" id="resultFlags"></div><h3 id="resultName"></h3><small id="resultMeta"></small></div>
-          <div class="actions"><button class="icon-btn" id="openSteam">Steam</button><button class="icon-btn" id="pinResult" title="Pin">📌</button><button class="icon-btn" id="shareResult" title="Share PNG">Share</button><button class="icon-btn" id="reroll" title="Reroll">↻</button></div>
+    <aside class="console">
+      <article class="result" id="result" aria-live="polite">
+        <div class="result-art"><img id="resultImg" alt=""></div>
+        <div class="result-body">
+          <p class="kicker">Tonight's pick</p>
+          <div class="result-flags" id="resultFlags"></div>
+          <h2 class="result-name" id="resultName"></h2>
+          <p class="result-meta" id="resultMeta"></p>
+          <ul class="result-tags" id="resultTags"></ul>
+          <div class="actions">
+            <button class="btn accent" id="launchSteam" type="button" title="Start the game through Steam">Launch</button>
+            <button class="btn" id="openSteam" type="button">Store page</button>
+            <button class="btn" id="whyBtn" type="button">Why this?</button>
+            <button class="btn" id="reroll" type="button" title="Counts as a dodge">Reroll</button>
+            <button class="btn" id="shareResult" type="button" title="Save a share image">Share</button>
+            <button class="btn icon" id="pinResult" type="button" title="Pin" aria-label="Pin this game"></button>
+          </div>
         </div>
         <div class="feedback" id="feedbackBar">
-          <button data-feedback="play">▶ Play</button><button data-feedback="love">❤ Loved it</button><button data-feedback="skip">✕ Skip</button><button data-feedback="notToday">⏳ Not today</button>
-          <select id="statusSelect"><option value="unplayed">Unplayed</option><option value="tried">Tried</option><option value="playing">Playing</option><option value="finished">Finished</option><option value="dropped">Dropped</option></select>
+          <span class="label">After playing</span>
+          <div class="feedback-buttons">
+            <button type="button" data-feedback="play">Playing it</button>
+            <button type="button" data-feedback="love">Loved it</button>
+            <button type="button" data-feedback="skip">Skip</button>
+            <button type="button" data-feedback="notToday">Not today</button>
+          </div>
+          <label class="status-field"><span class="label">Status</span>
+            <select id="statusSelect"><option value="unplayed">Unplayed</option><option value="tried">Tried</option><option value="playing">Playing</option><option value="finished">Finished</option><option value="dropped">Dropped</option></select>
+          </label>
+        </div>
+      </article>
+
+      <section class="panel tonight" aria-labelledby="tonightTitle">
+        <header class="panel-head">
+          <h2 id="tonightTitle">Tonight</h2>
+          <span class="decision-summary" id="decisionSummary"></span>
+        </header>
+        <div class="control">
+          <span class="label" id="timeLabel">Time to play</span>
+          <div class="segmented" id="timeMode" role="group" aria-labelledby="timeLabel">
+            <button type="button" data-value="any" class="active">Any</button><button type="button" data-value="30">30 min</button><button type="button" data-value="60">1 h</button><button type="button" data-value="180">2–3 h</button><button type="button" data-value="night">All night</button>
+          </div>
+        </div>
+        <div class="control">
+          <span class="label" id="moodLabel">Mood</span>
+          <div class="chips" id="moodMode" role="group" aria-labelledby="moodLabel">
+            <button type="button" data-value="any" class="active">Anything</button><button type="button" data-value="chill">Chill</button><button type="button" data-value="story">Story</button><button type="button" data-value="explore">Exploration</button><button type="button" data-value="strategy">Strategy</button><button type="button" data-value="souls">Souls pain</button><button type="button" data-value="sweat">Sweaty</button><button type="button" data-value="brainoff">Brain off</button><button type="button" data-value="sandbox">Sandbox</button><button type="button" data-value="multi">With friends</button>
+          </div>
+        </div>
+        <div class="field-row">
+          <label class="field"><span class="label">Played so far</span>
+            <select id="playFilter"><option value="under2">Under 2 hours</option><option value="unplayed">Never launched</option><option value="under5">Under 5 hours</option><option value="under10">Under 10 hours</option><option value="all">Any amount</option></select>
+          </label>
+          <label class="field"><span class="label">Min. SteamDB rating</span>
+            <input id="ratingFilter" type="number" min="0" max="100" step="1" value="80" inputmode="numeric">
+          </label>
+          <label class="field"><span class="label">Wheel size</span>
+            <select id="wheelSize"><option value="12">12 games</option><option value="20" selected>20 games</option><option value="30">30 games</option><option value="50">50 games</option><option value="100">100 games</option><option value="150">150 games</option><option value="300">300 games</option><option value="all">Every match</option></select>
+          </label>
         </div>
 
-        <div class="filters">
-          <div class="field"><label>PLAYTIME</label><select id="playFilter"><option value="under2">Under 2 hours</option><option value="unplayed">Never played</option><option value="under5">Under 5 hours</option><option value="under10">Under 10 hours</option><option value="all">Everything</option></select></div>
-          <div class="field"><label>MIN. STEAMDB RATING</label><input id="ratingFilter" type="number" min="0" max="100" value="80"></div>
-          <div class="field"><label>TIER</label><select id="tierFilter"><option value="all">All tiers</option><option value="must">MUST PLAY</option><option value="taste">Definitely your taste</option><option value="try">Try it</option><option value="skip">Probably skip</option><option value="played">Played enough</option></select></div>
-          <div class="field"><label>WHEEL SIZE</label><select id="wheelSize"><option value="12">12</option><option value="20" selected>20</option><option value="30">30</option><option value="50">50</option><option value="100">100</option><option value="150">150</option><option value="300">300</option><option value="all">ALL</option></select></div>
-        </div>
-        <div class="checkrow"><label><input type="checkbox" id="favoritesOnly"> Favorites only</label><label><input type="checkbox" id="pinnedOnly"> Pinned only</label><label><input type="checkbox" id="coopOnly"> Co-op / multiplayer hints</label><label><input type="checkbox" id="weighted" checked> Smart weight learning</label></div>
-        <div class="pool" id="poolText"></div>
+        <details class="fine-tune" id="fineTune">
+          <summary>Fine-tune <span class="summary-note">risk, energy, device, presets, theme</span><span class="changed" id="fineTuneChanged"></span></summary>
+          <div class="fine-grid">
+            <label class="field"><span class="label">Risk</span>
+              <select id="riskLevel"><option value="safe">Safe pick</option><option value="balanced" selected>Balanced</option><option value="wildcard">Wildcard</option><option value="chaos">Chaos (ignore filters)</option></select>
+            </label>
+            <label class="field"><span class="label">Special mode</span>
+              <select id="specialMode"><option value="none">None</option><option value="archaeology">Backlog archaeology</option><option value="hidden">Hidden gem</option><option value="finish">Finish what you started</option></select>
+            </label>
+            <label class="field"><span class="label">Energy</span>
+              <select id="energyLevel"><option value="dead">Running on empty</option><option value="normal">Normal</option><option value="locked">Locked in</option></select>
+            </label>
+            <label class="field"><span class="label">Device</span>
+              <select id="deviceMode"><option value="any">Any</option><option value="handheld">Handheld</option><option value="controller">Controller</option><option value="kbm">Keyboard + mouse</option></select>
+            </label>
+            <label class="field"><span class="label">Tier</span>
+              <select id="tierFilter"><option value="all">All tiers</option><option value="must">Must play</option><option value="taste">Your taste</option><option value="try">Try it</option><option value="skip">Probably skip</option><option value="played">Played enough</option></select>
+            </label>
+            <label class="field"><span class="label">Preset</span>
+              <select id="presetSelect"><option value="">None</option><option value="souls">Souls night</option><option value="strategy">Strategy night</option><option value="medieval">Medieval</option><option value="sandbox">Sandbox</option><option value="story">Story game</option><option value="coop">Co-op</option><option value="hidden">Hidden gem</option></select>
+            </label>
+            <label class="field"><span class="label">Hide recent picks</span>
+              <select id="recentProtection"><option value="0">Off</option><option value="10" selected>Last 10</option><option value="20">Last 20</option></select>
+            </label>
+            <label class="field"><span class="label">“Not today” cooldown</span>
+              <select id="cooldownDuration"><option value="1">1 day</option><option value="7" selected>1 week</option><option value="30">1 month</option></select>
+            </label>
+            <label class="field"><span class="label">Wheel theme</span>
+              <select id="themeSelect"><option value="marquee">Marquee</option><option value="steam">Steam</option><option value="bonfire">Bonfire</option><option value="casino">Casino</option><option value="retro">Retro arcade</option></select>
+            </label>
+          </div>
+          <div class="control">
+            <span class="label" id="modsLabel">Wheel modifiers</span>
+            <div class="chips small" id="modifierChips" role="group" aria-labelledby="modsLabel">
+              <button type="button" class="modifier-chip" data-mod="unplayed">Only unplayed</button><button type="button" class="modifier-chip" data-mod="under5">Under 5 h</button><button type="button" class="modifier-chip" data-mod="rating90">Rated 90%+</button><button type="button" class="modifier-chip" data-mod="forgotten">Forgotten</button><button type="button" class="modifier-chip" data-mod="nomulti">No multiplayer</button>
+            </div>
+          </div>
+          <div class="toggles">
+            <label class="toggle"><input type="checkbox" id="weighted" checked><span>Smart weighting</span></label>
+            <label class="toggle"><input type="checkbox" id="favoritesOnly"><span>Favorites only</span></label>
+            <label class="toggle"><input type="checkbox" id="pinnedOnly"><span>Pinned only</span></label>
+            <label class="toggle"><input type="checkbox" id="coopOnly"><span>Multiplayer only</span></label>
+            <label class="toggle"><input type="checkbox" id="noReroll"><span>No reroll for 30 min</span></label>
+            <label class="toggle"><input type="checkbox" id="soundEnabled" checked><span>Sound</span></label>
+          </div>
+        </details>
+      </section>
+    </aside>
+  </main>
+
+  <section class="panel library" id="library" aria-labelledby="libraryTitle">
+    <header class="library-head">
+      <h2 id="libraryTitle">Library</h2>
+      <div class="library-tools">
+        <input class="search" id="search" type="search" placeholder="Search 980 games" aria-label="Search the library">
+        <label class="sort"><span class="label">Sort</span>
+          <select id="sortSelect"><option value="weight">Best odds</option><option value="rating">Rating</option><option value="hours">Hours played</option><option value="name">Name</option></select>
+        </label>
+        <button class="btn" id="resetBtn" type="button" title="Reset search and all wheel settings">Reset all</button>
       </div>
-    </section>
+    </header>
+    <div class="progress-strip">
+      <span class="label">Backlog progress</span>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <b id="progressLabel"></b>
+    </div>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Tiers"></div>
+    <div class="list-head" aria-hidden="true"><span></span><span>Game</span><span>Played</span><span>Rating</span><span title="Current chance weight on the wheel">Odds</span><span></span></div>
+    <div class="list" id="list"></div>
+  </section>
 
-    <section class="panel backlog-panel">
-      <div class="panel-head"><h2>Backlog</h2><div class="right-tools"><input class="search" id="search" placeholder="Search 951 games…"><button class="small-btn" id="resetBtn">Reset</button></div></div>
-      <div class="progress-strip"><span>Backlog progress</span><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div><b id="progressLabel"></b></div>
-      <div class="tabs" id="tabs"></div>
-      <div class="list" id="list"></div>
-    </section>
-  </div>
-
-  <footer class="foot">SteamDB snapshot + local heuristics + your decisions. All learning/progress data stays in this browser via localStorage.</footer>
+  <footer class="foot" id="footNote">Library snapshot from SteamDB. Favorites, history and progress stay in this browser.</footer>
 </div>
 
-<div class="modal" id="historyModal"><div class="modal-card"><div class="modal-head"><h3>Spin history</h3><button class="small-btn" data-close="historyModal">Close</button></div><div id="historyList"></div><button class="small-btn" id="clearHistory">Clear history</button></div></div>
-<div class="modal" id="jailModal"><div class="modal-card"><div class="modal-head"><h3>🚔 Game Jail</h3><button class="small-btn" data-close="jailModal">Close</button></div><p class="muted">Games you keep dodging. Five dodges earns the sentence.</p><div id="jailList"></div></div></div>
-<div class="modal" id="draftModal"><div class="modal-card draft-card"><div class="modal-head"><h3>3 Game Draft</h3><button class="small-btn" data-close="draftModal">Close</button></div><div class="draft-grid" id="draftGrid"></div><button class="spin" id="finalSpin">FINAL SPIN</button></div></div>
-<div class="reveal" id="reveal"><button class="reveal-close" id="revealClose">×</button><div class="reveal-card"><span id="revealKicker">TONIGHT'S PICK</span><img id="revealImg" alt=""><h2 id="revealName"></h2><p id="revealMeta"></p></div></div>
+<div class="modal" id="historyModal" role="dialog" aria-modal="true" aria-labelledby="historyTitle"><div class="modal-card"><div class="modal-head"><h3 id="historyTitle">Spin history</h3><button class="btn" type="button" data-close="historyModal">Close</button></div><div id="historyList"></div><div class="modal-foot"><button class="btn danger" type="button" id="clearHistory">Clear history</button></div></div></div>
+<div class="modal" id="jailModal" role="dialog" aria-modal="true" aria-labelledby="jailTitle"><div class="modal-card"><div class="modal-head"><h3 id="jailTitle">Game Jail</h3><button class="btn" type="button" data-close="jailModal">Close</button></div><p class="muted">Games you rerolled, skipped or put off five times. Face one to clear its record.</p><div id="jailList"></div></div></div>
+<div class="modal" id="draftModal" role="dialog" aria-modal="true" aria-labelledby="draftTitle"><div class="modal-card draft-card"><div class="modal-head"><h3 id="draftTitle">Pick 3</h3><button class="btn" type="button" data-close="draftModal">Close</button></div><p class="muted">Three weighted picks from your current filters. The final spin chooses one.</p><div class="draft-grid" id="draftGrid"></div><button class="spin" type="button" id="finalSpin">Final spin</button></div></div>
+<div class="reveal" id="reveal" role="dialog" aria-modal="true" aria-labelledby="revealName"><div class="reveal-backdrop" id="revealBackdrop"></div><div class="reveal-card"><span class="kicker" id="revealKicker">Tonight's pick</span><img id="revealImg" alt=""><h2 id="revealName"></h2><p id="revealMeta"></p><button class="btn" type="button" id="revealClose">Close</button></div></div>
 
-<script src="stats.js"></script>
-<script src="data-01.js"></script><script src="data-02.js"></script><script src="data-03.js"></script><script src="data-04.js"></script><script src="data-05.js"></script><script src="data-06.js"></script><script src="data-07.js"></script><script src="data-08.js"></script><script src="data-09.js"></script><script src="data-10.js"></script><script src="data-11.js"></script><script src="data-12.js"></script><script src="data-13.js"></script>
+<div class="meta-modal" id="metaModal" role="dialog" aria-modal="true" aria-labelledby="metaTitle"><div class="meta-card"><div class="meta-head"><h3 id="metaTitle">Command Center</h3><button class="btn" type="button" id="metaClose">Close</button></div><div class="meta-body" id="metaBody"></div></div></div>
+<div class="session-banner" id="sessionBanner" role="status"><span class="live-dot" aria-hidden="true"></span><strong id="sessionGame">Session</strong><span class="session-time" id="sessionTime">0m</span><button class="btn" type="button" id="sessionStop">Stop</button></div>
+<div class="meta-toast" id="metaToast" role="status"></div>
+
+<script src="library.js"></script>
 <script src="app.js"></script>
 <script src="meta-features.js"></script>
 </body>
