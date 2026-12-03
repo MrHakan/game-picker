@@ -45,7 +45,7 @@ MOOD_TAGS = {
                  'Card Battler', 'Real-Time with Pause', 'Political Sim'},
     'medieval': {'Medieval'},
     'sandbox': {'Sandbox', 'Building', 'Crafting', 'Open World Survival Craft', 'Base Building', 'Automation',
-                'Physics', 'Voxel', 'Survival'},
+                'Voxel'},
     'story': {'Story Rich', 'Narrative', 'Choices Matter', 'Visual Novel', 'Interactive Fiction',
               'Walking Simulator', 'Multiple Endings', 'Detective', 'Lore-Rich', 'Cinematic'},
     'chill': {'Relaxing', 'Cozy', 'Wholesome', 'Farming Sim', 'Life Sim', 'Cute', 'Family Friendly',
@@ -264,10 +264,12 @@ def enrich(game, meta):
     if 'Strategy' in genres and 'strategy' not in moods:
         moods.append('strategy')
     multi = bool(cats & MULTI_CATS) or bool(MULTI_TAGS & set(strong))
-    if multi:
-        moods.append('multi')
     # 2 = multiplayer only (no single-player mode listed), 1 = has multiplayer modes
     mp = (2 if cats and 2 not in cats else 1) if multi else 0
+    # "With friends" needs co-op, multiplayer only, or multiplayer among the top tags,
+    # not just a side mode such as Dark Souls summons or a dead versus mode.
+    if cats & COOP_CATS or mp == 2 or MULTI_TAGS & set(tags[:8]):
+        moods.append('multi')
     session = 'medium'
     for t in tags[:10]:
         if t in QUICK_TAGS:
@@ -277,7 +279,8 @@ def enrich(game, meta):
             session = 'long'
             break
     header = (meta or {}).get('header') or ''
-    hm = re.search(r'/apps/\d+/([0-9a-f]{40})/header', header)
+    # Some games only have a seasonal header such as header_alt_assets_4.jpg.
+    hm = re.search(r'/apps/\d+/([0-9a-f]{40})/(header[\w-]*)\.jpg', header)
     img = (meta or {}).get('img') or {}
     return {
         'm': moods,
@@ -288,6 +291,7 @@ def enrich(game, meta):
         'ctl': 2 if 28 in cats else 1 if 18 in cats else 0,
         'software': bool(genres & SOFTWARE_GENRES) and not (genres - SOFTWARE_GENRES - {'Free To Play', 'Early Access', 'Indie'}),
         'hdrHash': hm.group(1) if hm else None,
+        'hdrFile': hm.group(2) if hm and hm.group(2) != 'header' else None,
         'noHdr': img.get('header') is False and not hm,
         'noLib': img.get('lib') is False,
     }
@@ -308,6 +312,9 @@ def build(page_path, fetch):
     for r in rows:
         h = hours_of(r['minutes'])
         old = prev.get(r['appid'])
+        # SteamDB shows delisted games without a name; keep the name we already had.
+        if old and old.get('name') and re.match(r'SteamDB Unknown App \d+$', r['name']):
+            r['name'] = old['name']
         aff = legacy_affinity(old) if old else False
         x = enrich(r, cache.get(str(r['appid'])))
         if old:
@@ -344,6 +351,8 @@ def build(page_path, fetch):
             g['ch'] = r['capHash']
         if x['hdrHash']:
             g['hh'] = x['hdrHash']
+            if x['hdrFile']:
+                g['hf'] = x['hdrFile']
         elif x['noHdr']:
             g['noHdr'] = 1
         if x['noLib']:

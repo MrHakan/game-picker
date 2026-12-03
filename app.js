@@ -36,7 +36,7 @@ function meta(g){
   let cached=META.get(g.appid);if(cached)return cached;
   const n=g.name.toLowerCase(),tags=new Set(g.m||[]);
   for(const [tag,list] of Object.entries(WORDS)) if(has(n,list)) tags.add(tag);
-  if(g.coop||g.mp) tags.add('multi');
+  if(g.coop||g.mp===2) tags.add('multi');
   if(/simulator|truck|farming|builder|factory|planet|city|cities/.test(n)) tags.add('chill');
   if(/souls|elden|nioh|blasphem|remnant|hollow knight/.test(n)) tags.add('souls');
   const session=has(n,QUICK)?'quick':has(n,LONGFORM)?'long':(g.s||'medium');
@@ -48,7 +48,7 @@ function meta(g){
 /* Steam artwork */
 const CDN='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/';
 function capsule(g){return `${CDN}${g.appid}/${g.ch?g.ch+'/':''}capsule_231x87.jpg`}
-function img(g){return g.hh?`${CDN}${g.appid}/${g.hh}/header.jpg`:g.noHdr?capsule(g):`${CDN}${g.appid}/header.jpg`}
+function img(g){return g.hh?`${CDN}${g.appid}/${g.hh}/${g.hf||'header'}.jpg`:g.noHdr?capsule(g):`${CDN}${g.appid}/header.jpg`}
 function poster(g){return g.noLib?null:`${CDN}${g.appid}/library_600x900.jpg`}
 
 function fmtHours(h){if(!h)return 'Unplayed';if(h<1)return `${Math.max(1,Math.round(h*60))}m`;return `${h.toFixed(h<10?1:0)}h`}
