@@ -8,6 +8,7 @@
 <title>Steam Backlog Picker · MrHakan</title>
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icons/icon-maskable-512.png" />
 <link rel="preload" href="fonts/big-shoulders-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-sans-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preconnect" href="https://shared.fastly.steamstatic.com" crossorigin />
@@ -30,8 +31,8 @@
       <div><dt>on the wheel</dt><dd id="sPool">–</dd></div>
     </dl>
     <div class="masthead-tools">
-      <button class="btn" id="historyBtn" type="button">History</button>
-      <button class="btn" id="jailBtn" type="button">Game Jail <span class="count" id="jailCount">0</span></button>
+      <button class="btn" id="historyBtn" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span class="btn-label">History</span></button>
+      <button class="btn" id="jailBtn" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8.5 4v16M12 4v16M15.5 4v16"/></svg><span class="btn-label">Game Jail</span> <span class="count" id="jailCount">0</span></button>
     </div>
   </header>
 
@@ -68,7 +69,8 @@
         <button class="btn ghost" id="draftBtn" type="button">Pick 3, then spin</button>
         <button class="btn ghost" id="pinnedWheelBtn" type="button">Pinned games only</button>
       </div>
-      <p class="hint"><kbd>Space</kbd> spin · <kbd>R</kbd> reshuffle · <kbd>F</kbd> favorite the pick</p>
+      <p class="hint"><kbd>Space</kbd> spin · <kbd>R</kbd> reshuffle · <kbd>F</kbd> favorite the pick · or flick the wheel</p>
+      <p class="hint touch-hint">Flick the wheel sideways to spin it</p>
     </section>
 
     <aside class="console">
@@ -176,6 +178,7 @@
             <label class="toggle"><input type="checkbox" id="coopOnly"><span>Multiplayer only</span></label>
             <label class="toggle"><input type="checkbox" id="noReroll"><span>No reroll for 30 min</span></label>
             <label class="toggle"><input type="checkbox" id="soundEnabled" checked><span>Sound</span></label>
+            <label class="toggle" id="hapticsToggle" hidden><input type="checkbox" id="hapticsEnabled" checked><span>Vibration</span></label>
           </div>
         </details>
       </section>

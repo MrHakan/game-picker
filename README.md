@@ -17,6 +17,7 @@ has no backend and no Steam login; all progress stays in your browser.
 **Picking**
 
 - A marquee wheel with 12 to 300 games or every match. With 24 games or fewer, each slice shows the game's cover art; the bulbs chase while it spins and flash when it lands
+- Flick the wheel sideways (or drag it with the mouse) to spin it in that direction; on phones it vibrates with each slice and on the win
 - **Tonight**: time to play (30 min to all night), mood (chill, story, exploration, strategy, souls pain, sweaty, brain off, sandbox, with friends) with a live count per mood, playtime so far and minimum SteamDB rating
 - **Fine-tune**: risk level, special modes (Backlog Archaeology, Hidden Gem, Finish What You Started), energy, device, tier, presets, recent-pick protection, "Not today" cooldown, wheel modifiers and five wheel themes (Marquee, Steam, Bonfire, Casino, Retro arcade)
 - **Pick 3** draft with a final spin, a pinned-only wheel and an optional 30-minute **No reroll** commitment
@@ -39,7 +40,7 @@ has no backend and no Steam login; all progress stays in your browser.
 
 - Everything is stored in `localStorage`
 - Export/import your profile as JSON, or move it to another device with a sync link (the data is in the URL fragment, never sent to a server)
-- Installable PWA with a service worker, so it works offline after the first visit
+- Installable PWA with a service worker, so it works offline after the first visit. Long-press the home-screen icon for shortcuts to Spin, the Daily challenge and the Dashboard
 - Keyboard: <kbd>Space</kbd> spins, <kbd>R</kbd> reshuffles, <kbd>F</kbd> favorites the pick, <kbd>Esc</kbd> closes dialogs
 
 ## Run locally
@@ -55,6 +56,27 @@ python3 -m http.server 8000
 Then open <http://localhost:8000>. A local server is needed for the fonts and the service worker.
 
 ## Updating the library
+
+### Automatically, every week
+
+`.github/workflows/refresh-library.yml` runs every Monday (and on demand from the Actions
+tab). It reads your owned games and playtime from the Steam Web API, rebuilds
+`library.js`, commits it if anything changed and redeploys the site. To turn it on:
+
+1. Get a Steam Web API key at <https://steamcommunity.com/dev/apikey>.
+2. Add it as a repository secret named `STEAM_API_KEY` (Settings → Secrets and variables → Actions).
+3. Make sure your Steam profile's **Game details** are public.
+
+Without the secret the workflow does nothing. Games already in the library keep their
+rating and price; new games get a rating from their review counts (SteamDB's formula, via
+SteamSpy) and their current price from the Turkish store (`--country` changes this). You can
+run the same refresh locally:
+
+```bash
+STEAM_API_KEY=your-key python3 tools/update_library.py --steam-api --fetch
+```
+
+### From a SteamDB page
 
 1. Open `https://steamdb.info/calculator/<SteamID64>/?all_games` and wait for the games table to load.
 2. Save the page as a single file (`.mht`) or as HTML.
@@ -80,13 +102,14 @@ new game). Without `--fetch` the script works offline from the cache.
 | `app.js` | Wheel, filters, tonight modes, draft, jail, learning and history |
 | `meta-features.js` | Command Center: sessions, challenges, collections, dashboard, sync, PWA registration |
 | `library.js` | Generated library snapshot: profile, totals and one entry per game |
-| `tools/update_library.py` | Rebuilds `library.js` from a saved SteamDB calculator page |
+| `tools/update_library.py` | Rebuilds `library.js` from a saved SteamDB calculator page or the Steam Web API |
 | `tools/steam-meta.json` | Cached Steam genres, tags and categories per app ID |
-| `sw.js`, `manifest.webmanifest`, `icon.svg` | Offline cache and install metadata |
+| `sw.js`, `manifest.webmanifest`, `icon.svg`, `icons/` | Offline cache, install metadata, app icons and home-screen shortcuts |
 | `fonts/` | Self-hosted Big Shoulders Display, Instrument Sans and Martian Mono (SIL Open Font License) |
 
 ## Deployment
 
 `.github/workflows/pages.yml` checks the JavaScript syntax, that `library.js` holds valid
 games, that every element the scripts use exists in `index.html` and that every file the
-service worker caches exists, then deploys the folder to GitHub Pages on every push to `main`.
+service worker caches exists, then deploys the folder to GitHub Pages on every push to `main`
+and when the weekly library refresh commits new data.

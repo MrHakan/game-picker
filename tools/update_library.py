@@ -1,16 +1,26 @@
 #!/usr/bin/env python3
-"""Rebuild library.js from a saved SteamDB calculator page.
+"""Rebuild library.js from a saved SteamDB calculator page or from the Steam Web API.
 
-How to refresh the library:
+From a SteamDB page:
 
 1. Open https://steamdb.info/calculator/<your SteamID64>/?all_games and let the
    table load every game.
 2. Save the page (Ctrl+S) as "Webpage, single file" (.mht) or as HTML.
 3. Run:  python3 tools/update_library.py path/to/page.mht --fetch
 
+From the Steam Web API (what the weekly GitHub Action runs):
+
+    STEAM_API_KEY=... python3 tools/update_library.py --steam-api --fetch
+
+The key comes from https://steamcommunity.com/dev/apikey, and the profile's game
+details must be public. Playtime and the game list come from Steam; games that
+were already in library.js keep their rating and price. New games get a rating
+from their review counts (SteamDB's formula, via SteamSpy) and their current
+price from the store region given by --country.
+
 What it keeps and what it changes:
 
-* Playtime, SteamDB rating, price and cover-art paths come from the page.
+* From a page: playtime, SteamDB rating, price and cover-art paths come from it.
 * Tiers and taste flags you already have are carried over from the current
   library.js, so curated "must play" picks survive a refresh. A game moves to
   "played" once it reaches 10 hours.
@@ -24,6 +34,7 @@ import email
 import email.policy
 import html
 import json
+import math
 import os
 import re
 import sys
@@ -141,6 +152,86 @@ def parse_profile(page):
     return p
 
 
+def load_previous_profile():
+    path = os.path.join(ROOT, 'library.js')
+    if not os.path.exists(path):
+        return {}
+    m = re.search(r'window\.PROFILE=(\{.*?\});', open(path, encoding='utf-8').read())
+    return json.loads(m.group(1)) if m else {}
+
+
+def steamdb_rating(positive, negative):
+    """SteamDB's rating: the review score pulled towards 50% when there are few reviews."""
+    total = (positive or 0) + (negative or 0)
+    if not total:
+        return None
+    score = positive / total
+    return round((score - (score - .5) * 2 ** (-math.log10(total + 1))) * 100, 2)
+
+
+def rows_from_steam_api(key, steamid, prev, prev_profile):
+    """Owned games and playtime from the Steam Web API, in the same shape parse_games returns."""
+    api = 'https://api.steampowered.com'
+    owned = fetch_json(f'{api}/IPlayerService/GetOwnedGames/v1/?key={key}&steamid={steamid}'
+                       '&include_appinfo=1&include_played_free_games=1&skip_unvetted_apps=0&format=json', tries=2)
+    games = ((owned or {}).get('response') or {}).get('games') or []
+    if not games:
+        sys.exit("Steam returned no games. Check STEAM_API_KEY and that the profile's game details are public.")
+    order = {appid: i for i, appid in enumerate(prev)}
+    rows, seen = [], set()
+    for g in games:
+        appid = int(g['appid'])
+        seen.add(appid)
+        old = prev.get(appid) or {}
+        rows.append({'appid': appid, 'name': (g.get('name') or old.get('name') or f'App {appid}').strip(),
+                     'minutes': int(g.get('playtime_forever') or 0), 'rating': old.get('rating'),
+                     'price': old.get('price'), 'capHash': old.get('ch'), 'new': appid not in prev})
+    # Steam leaves out a few apps SteamDB lists (betas, test servers, delisted games): keep them as they were.
+    kept = [a for a in prev if a not in seen]
+    for appid in kept:
+        old = prev[appid]
+        rows.append({'appid': appid, 'name': old['name'], 'minutes': round(old.get('hours', 0) * 60),
+                     'rating': old.get('rating'), 'price': old.get('price'), 'capHash': old.get('ch'), 'new': False})
+    rows.sort(key=lambda r: order.get(r['appid'], len(order)))
+    if kept:
+        print(f'{len(kept)} games are in library.js but not in the Steam response; kept as they were.')
+
+    profile = {k: v for k, v in prev_profile.items() if k not in ('updated', 'source')}
+    profile['steamid'] = steamid
+    level = (((fetch_json(f'{api}/IPlayerService/GetSteamLevel/v1/?key={key}&steamid={steamid}', tries=2)
+               or {}).get('response')) or {}).get('player_level')
+    if level:
+        profile['level'] = level
+    players = (((fetch_json(f'{api}/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={steamid}', tries=2)
+                 or {}).get('response')) or {}).get('players') or [{}]
+    if players[0].get('personaname'):
+        profile['name'] = players[0]['personaname']
+    if players[0].get('timecreated'):
+        profile['years'] = round((time.time() - players[0]['timecreated']) / (365.25 * 86400), 1)
+    return rows, profile
+
+
+def complete_new_games(rows, cache, country):
+    """Rating, price and capsule art path for games the library has not seen before."""
+    for r in [r for r in rows if r.get('new')]:
+        spy = (cache.get(str(r['appid'])) or {}).get('spy') or {}
+        if r['rating'] is None and 'pos' in spy:
+            r['rating'] = steamdb_rating(spy['pos'], spy['neg'])
+        d = fetch_json(f"https://store.steampowered.com/api/appdetails?appids={r['appid']}"
+                       f'&filters=basic,price_overview&cc={country}&l=english')
+        data = ((d or {}).get(str(r['appid'])) or {}).get('data')
+        if isinstance(data, dict):
+            price = data.get('price_overview')
+            if price and isinstance(price.get('final'), int):
+                r['price'] = price['final'] / 100
+            elif data.get('is_free'):
+                r['price'] = 0.0
+            m = re.search(r'/apps/\d+/([0-9a-f]{40})/capsule_231x87', data.get('capsule_image') or '')
+            if m:
+                r['capHash'] = m.group(1)
+        time.sleep(1.6)
+
+
 def load_previous():
     """Previous library: library.js, or the legacy data-NN.js chunks."""
     sources = [os.path.join(ROOT, 'library.js')]
@@ -225,7 +316,8 @@ def fill_cache(cache, appids):
         if 'spy' not in e:
             d = fetch_json(f'https://steamspy.com/api.php?request=appdetails&appid={appid}')
             tags = list(d['tags'])[:20] if d and isinstance(d.get('tags'), dict) else []
-            e['spy'] = {'genre': d.get('genre', ''), 'tags': tags} if d else None
+            e['spy'] = {'genre': d.get('genre', ''), 'tags': tags, 'pos': d.get('positive') or 0,
+                        'neg': d.get('negative') or 0} if d else None
             time.sleep(1.05)
         if 'store' not in e:
             flt = 'genres,categories' if e['img']['header'] else 'basic,genres,categories'
@@ -297,16 +389,27 @@ def enrich(game, meta):
     }
 
 
-def build(page_path, fetch):
-    page = read_page(page_path)
-    rows = parse_games(page)
-    if not rows:
-        sys.exit('No games found. Save the calculator page after the games table has loaded.')
-    profile = parse_profile(page)
+def build(page_path, fetch, steam_key=None, steamid=None, country='tr'):
     prev = load_previous()
     cache = json.load(open(CACHE, encoding='utf-8')) if os.path.exists(CACHE) else {}
+    if steam_key:
+        prev_profile = load_previous_profile()
+        steamid = steamid or prev_profile.get('steamid')
+        if not steamid:
+            sys.exit('No SteamID: pass --steamid or keep PROFILE.steamid in library.js.')
+        rows, profile = rows_from_steam_api(steam_key, steamid, prev, prev_profile)
+        source = 'Steam Web API'
+    else:
+        page = read_page(page_path)
+        rows = parse_games(page)
+        if not rows:
+            sys.exit('No games found. Save the calculator page after the games table has loaded.')
+        profile = parse_profile(page)
+        source = 'SteamDB calculator'
     if fetch:
         fill_cache(cache, [r['appid'] for r in rows])
+    if steam_key:
+        complete_new_games(rows, cache, country)
 
     out, added, moved = [], [], []
     for r in rows:
@@ -364,12 +467,21 @@ def build(page_path, fetch):
     stats = {'count': len(out), 'hours': total_hours, 'unplayed': len(out) - played,
              'under2': sum(1 for g in out if g['hours'] < 2),
              'unplayedValue': round(sum(g.get('price') or 0 for g in out if g['hours'] == 0), 2)}
-    profile.update(updated=date.today().isoformat(), source='SteamDB calculator')
+    if played and 'playedPct' not in profile or source == 'Steam Web API':
+        profile['playedPct'] = round(played / len(out) * 100)
+    body = ('window.STATS=' + json.dumps(stats) + ';\n'
+            'window.GAMES=[\n' + ',\n'.join(json.dumps(g, ensure_ascii=False, separators=(',', ':')) for g in out) + '\n];\n')
+    old_text = open(OUT, encoding='utf-8').read() if os.path.exists(OUT) else ''
+    old_profile = load_previous_profile()
+    same_profile = all(old_profile.get(k) == v for k, v in profile.items())
+    if old_text.endswith(body) and same_profile:
+        print(f'Library unchanged ({len(out)} games); library.js left as it is.')
+        return
+    profile.update(updated=date.today().isoformat(), source=source)
     with open(OUT, 'w', encoding='utf-8') as f:
-        f.write('/* Generated by tools/update_library.py from a SteamDB calculator snapshot. Do not edit by hand. */\n')
+        f.write(f'/* Generated by tools/update_library.py from the {source}. Do not edit by hand. */\n')
         f.write('window.PROFILE=' + json.dumps(profile, ensure_ascii=False) + ';\n')
-        f.write('window.STATS=' + json.dumps(stats) + ';\n')
-        f.write('window.GAMES=[\n' + ',\n'.join(json.dumps(g, ensure_ascii=False, separators=(',', ':')) for g in out) + '\n];\n')
+        f.write(body)
     print(f'Wrote {len(out)} games ({total_hours:,} h) to library.js')
     print(f'New games: {len(added)}' + (': ' + '; '.join(added) if added else ''))
     if moved:
@@ -381,7 +493,19 @@ def build(page_path, fetch):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('page', help='Saved SteamDB calculator page (.mht, .mhtml or .html)')
+    ap.add_argument('page', nargs='?', help='Saved SteamDB calculator page (.mht, .mhtml or .html)')
+    ap.add_argument('--steam-api', action='store_true',
+                    help='Read owned games and playtime from the Steam Web API (key in STEAM_API_KEY)')
+    ap.add_argument('--steamid', help='SteamID64 for --steam-api (default: PROFILE.steamid in library.js)')
+    ap.add_argument('--country', default='tr', help='Store region for prices of new games (default: tr)')
     ap.add_argument('--fetch', action='store_true', help='Fetch missing genres and tags from Steam (slow)')
     args = ap.parse_args()
-    build(args.page, args.fetch)
+    if args.steam_api:
+        key = os.environ.get('STEAM_API_KEY', '').strip()
+        if not key:
+            sys.exit('Set STEAM_API_KEY to use --steam-api.')
+        build(None, args.fetch, steam_key=key, steamid=args.steamid, country=args.country)
+    elif args.page:
+        build(args.page, args.fetch)
+    else:
+        ap.error('give a saved SteamDB page or --steam-api')

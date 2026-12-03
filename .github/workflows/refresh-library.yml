@@ -1,0 +1,63 @@
+name: Refresh library from Steam
+
+# Weekly: reads owned games and playtime from the Steam Web API, rebuilds library.js,
+# commits it when something changed and redeploys the site.
+# Needs a STEAM_API_KEY repository secret (https://steamcommunity.com/dev/apikey) and
+# public game details on the Steam profile. Without the secret the job does nothing.
+on:
+  schedule:
+    - cron: '17 4 * * 1'   # Mondays 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: refresh-library
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for the Steam API key
+        id: key
+        env:
+          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
+        run: |
+          if [ -z "$STEAM_API_KEY" ]; then
+            echo "::notice::Add a STEAM_API_KEY repository secret to turn on weekly library refreshes."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout
+        if: steps.key.outputs.ready == 'true'
+        uses: actions/checkout@v4
+      - name: Rebuild library.js from Steam
+        if: steps.key.outputs.ready == 'true'
+        env:
+          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
+        run: python3 tools/update_library.py --steam-api --fetch
+      - name: Check the new library
+        if: steps.key.outputs.ready == 'true'
+        run: |
+          node --check library.js
+          node -e "global.window={};require('./library.js');const g=window.GAMES;if(!Array.isArray(g)||g.length<100)throw new Error('library.js has no games');console.log('Library: '+g.length+' games')"
+      - name: Commit and redeploy
+        if: steps.key.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- library.js tools/steam-meta.json; then
+            echo "Library unchanged; nothing to deploy."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add library.js tools/steam-meta.json
+          git commit -m "Refresh library from Steam"
+          git push
+          # Pushes made with the workflow token do not start other workflows, so start the deploy here.
+          gh workflow run pages.yml --ref main

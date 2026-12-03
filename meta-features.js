@@ -182,6 +182,8 @@ function bindEvents(){
 function importHash(){if(!location.hash.startsWith('#sync='))return;try{const raw=location.hash.slice(6),data=JSON.parse(decodeURIComponent(escape(atob(raw))));if(confirm('Import Game Picker profile from this sync link?'))importProfile(data);else history.replaceState(null,'',location.pathname)}catch{history.replaceState(null,'',location.pathname)}}
 
 injectUI();bindEvents();importHash();
+// Home-screen shortcuts open ./?go=spin, ./?go=daily or ./?go=dashboard.
+(function shortcut(){const go=new URLSearchParams(location.search).get('go');if(!go)return;history.replaceState(null,'',location.pathname+location.hash);if(go==='spin')setTimeout(()=>spin(),600);else if(go==='daily'||go==='dashboard')openMeta(go)})();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 try{updateWheel()}catch{}
 })();

@@ -2,6 +2,7 @@
   "name": "Steam Backlog Picker",
   "short_name": "Backlog Picker",
   "description": "Spin a wheel of your Steam library and decide what to play tonight. Works offline.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -10,6 +11,14 @@
   "orientation": "any",
   "categories": ["games", "utilities"],
   "icons": [
-    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Spin the wheel", "short_name": "Spin", "url": "./?go=spin", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+    {"name": "Daily challenge", "short_name": "Daily", "url": "./?go=daily", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+    {"name": "Dashboard", "short_name": "Dashboard", "url": "./?go=dashboard", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]}
   ]
 }
