@@ -1,0 +1,378 @@
+#!/usr/bin/env python3
+"""Rebuild library.js from a saved SteamDB calculator page.
+
+How to refresh the library:
+
+1. Open https://steamdb.info/calculator/<your SteamID64>/?all_games and let the
+   table load every game.
+2. Save the page (Ctrl+S) as "Webpage, single file" (.mht) or as HTML.
+3. Run:  python3 tools/update_library.py path/to/page.mht --fetch
+
+What it keeps and what it changes:
+
+* Playtime, SteamDB rating, price and cover-art paths come from the page.
+* Tiers and taste flags you already have are carried over from the current
+  library.js, so curated "must play" picks survive a refresh. A game moves to
+  "played" once it reaches 10 hours.
+* New games get a tier and score from the same rules the original data used.
+* Genres, Steam user tags, co-op and controller support come from
+  tools/steam-meta.json. --fetch fills in games that are missing from it, using
+  the public Steam store API and SteamSpy (about 2 seconds per new game).
+"""
+import argparse
+import email
+import email.policy
+import html
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import date
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CACHE = os.path.join(ROOT, 'tools', 'steam-meta.json')
+OUT = os.path.join(ROOT, 'library.js')
+CDN = 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/'
+
+# Steam user tags that map to the picker's moods. Only a game's strongest tags count.
+MOOD_TAGS = {
+    'souls': {'Souls-like'},
+    'strategy': {'Strategy', 'Grand Strategy', 'RTS', '4X', 'Turn-Based Strategy', 'Real Time Tactics',
+                 'Turn-Based Tactics', 'Wargame', 'Tower Defense', 'City Builder', 'Colony Sim',
+                 'Card Battler', 'Real-Time with Pause', 'Political Sim'},
+    'medieval': {'Medieval'},
+    'sandbox': {'Sandbox', 'Building', 'Crafting', 'Open World Survival Craft', 'Base Building', 'Automation',
+                'Physics', 'Voxel', 'Survival'},
+    'story': {'Story Rich', 'Narrative', 'Choices Matter', 'Visual Novel', 'Interactive Fiction',
+              'Walking Simulator', 'Multiple Endings', 'Detective', 'Lore-Rich', 'Cinematic'},
+    'chill': {'Relaxing', 'Cozy', 'Wholesome', 'Farming Sim', 'Life Sim', 'Cute', 'Family Friendly',
+              'Driving', 'Fishing', 'Building', 'Cleaning'},
+    'sweat': {'Competitive', 'PvP', 'eSports', 'Battle Royale', 'Fighting', 'Hero Shooter', 'Arena Shooter',
+              'Precision Platformer', 'Bullet Hell', 'Extraction Shooter'},
+    'brainoff': {'Roguelite', 'Action Roguelike', 'Bullet Heaven', 'Arcade', 'Clicker', 'Idler',
+                 "Hack and Slash", "Beat 'em up", 'Twin Stick Shooter', 'Rhythm', 'Boomer Shooter', 'Casual',
+                 'Party Game'},
+    'explore': {'Exploration', 'Open World', 'Metroidvania', 'Space Sim', 'Underwater'},
+}
+MULTI_TAGS = {'Multiplayer', 'Online Co-Op', 'Co-op', 'Massively Multiplayer', 'PvP', 'Local Multiplayer',
+              'Local Co-Op', 'Co-op Campaign', '4 Player Local', 'MMORPG'}
+LONG_TAGS = {'RPG', 'Open World', 'Grand Strategy', '4X', 'JRPG', 'CRPG', 'Colony Sim', 'City Builder', 'MMORPG',
+             'Massively Multiplayer', 'Automation', 'Open World Survival Craft', 'Action RPG', 'Party-Based RPG',
+             'Story Rich', 'Survival', 'Sandbox'}
+QUICK_TAGS = {'Roguelite', 'Roguelike', 'Action Roguelike', 'Arcade', 'Casual', 'Short', 'Puzzle', 'Rhythm',
+              'Bullet Heaven', 'Card Game', 'Party Game', 'Battle Royale', 'Fighting', 'Clicker',
+              'Precision Platformer', 'Score Attack', 'Hero Shooter', 'Arena Shooter', 'Deckbuilding',
+              'Extraction Shooter', 'Idler'}
+# Tags too broad to say anything on a game card.
+GENERIC_TAGS = {'Indie', 'Singleplayer', 'Action', 'Adventure', 'Casual', 'Free to Play', 'Early Access',
+                'Great Soundtrack', 'Multiplayer', 'Atmospheric', '2D', '3D', 'Colorful', 'Simulation', 'Funny',
+                'Classic', 'Fantasy', 'Sci-fi', 'Realistic', 'Stylized', 'Cartoony', 'Cute', 'Beautiful',
+                'Masterpiece', 'Addictive', 'Replay Value', 'Controller', 'Moddable', 'Family Friendly',
+                'Difficult', 'Retro', 'Nostalgia', 'Female Protagonist', 'Third Person', 'First-Person',
+                'Old School', 'Score Attack', 'Physics', 'Character Customization', 'Violent', 'Gore', 'Mature',
+                'Sexual Content', 'Nudity', 'Dark', 'Comedy', 'Psychological', 'Pixel Graphics', 'Hand-drawn',
+                'Cinematic', 'Short', 'Immersive', 'Dark Humor', 'Memes', 'Epic', 'Emotional', 'Minimalist',
+                'Remake', 'Remaster', 'Sequel', 'Steam Machine', 'Software', 'Utilities'}
+SOFTWARE_GENRES = {'Utilities', 'Design & Illustration', 'Animation & Modeling', 'Video Production',
+                   'Software Training', 'Game Development', 'Audio Production', 'Web Publishing',
+                   'Photo Editing', 'Education', 'Accounting'}
+NOT_A_GAME = re.compile(r'test server|public testing|unstable|playtest|dedicated server|\bsdk\b|benchmark|'
+                        r'vrmark|3dmark', re.I)
+COOP_CATS = {9, 38, 48, 39}          # Co-op, Online Co-op, LAN Co-op, Shared/Split Screen Co-op
+MULTI_CATS = COOP_CATS | {1, 49, 36, 20, 27, 47, 37, 24}
+
+
+def read_page(path):
+    raw = open(path, 'rb').read()
+    if raw.lstrip()[:15].lower().startswith((b'<!doctype', b'<html')):
+        return raw.decode('utf-8', 'replace')
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    for part in msg.walk():
+        if part.get_content_type() == 'text/html':
+            payload = part.get_payload(decode=True)
+            return payload.decode(part.get_content_charset() or 'utf-8', 'replace')
+    sys.exit('No HTML found in ' + path)
+
+
+def text(fragment):
+    return html.unescape(re.sub(r'<[^>]+>', '', fragment)).strip()
+
+
+def parse_games(page):
+    games = []
+    for row in re.findall(r'<tr class="app"(.*?)</tr>', page, re.S):
+        appid = int(re.search(r'data-appid="(\d+)"', row).group(1))
+        capsule = (re.search(r'data-capsule="([^"]*)"', row) or [None, ''])[1]
+        cells = re.findall(r'<td([^>]*)>(.*?)</td>', row, re.S)
+        if len(cells) < 7:
+            continue
+
+        def sort_key(i):
+            m = re.search(r'data-sort="([^"]*)"', cells[i][0])
+            return m.group(1) if m else None
+        minutes = int(sort_key(5) or -1)
+        price_cents = sort_key(4)
+        rating = text(cells[6][1]).rstrip('%')
+        games.append({
+            'appid': appid,
+            'name': text(cells[2][1]),
+            'minutes': max(0, minutes),
+            'rating': float(rating) if re.match(r'^\d+(\.\d+)?$', rating) else None,
+            'price': (int(price_cents) / 100) if price_cents and price_cents.lstrip('-').isdigit() and int(price_cents) >= 0 else None,
+            'capHash': capsule.split('/')[0] if '/' in capsule else None,
+        })
+    return games
+
+
+def parse_profile(page):
+    p = {}
+    m = re.search(r'content="([^"]+) \(Steam Level (\d+)\) spent ([\d,]+) hours playing (\d+)% of their games', page)
+    if m:
+        p.update(name=html.unescape(m.group(1)), level=int(m.group(2)), playedPct=int(m.group(4)))
+    m = re.search(r'calculator/(\d{17})/', page)
+    if m:
+        p['steamid'] = m.group(1)
+    m = re.search(r'class="number">([\d.]+)</span>\s*years?', page) or re.search(r'>\s*([\d.]+) years?\s*<', page)
+    if m:
+        p['years'] = float(m.group(1))
+    return p
+
+
+def load_previous():
+    """Previous library: library.js, or the legacy data-NN.js chunks."""
+    sources = [os.path.join(ROOT, 'library.js')]
+    if not os.path.exists(sources[0]):
+        sources = sorted(os.path.join(ROOT, f) for f in os.listdir(ROOT) if re.match(r'data-\d+\.js$', f))
+    prev = {}
+    for path in sources:
+        src = open(path, encoding='utf-8').read()
+        for chunk in re.findall(r'GAMES=(?:\(window\.GAMES\|\|\[\]\)\.concat\()?(\[.*?\])\)?;', src, re.S):
+            for g in json.loads(chunk):
+                prev[g['appid']] = g
+    return prev
+
+
+def hours_of(minutes):
+    return round(minutes / 60, 2) if minutes < 60 else round(minutes / 60, 1)
+
+
+def hours_bonus(h):
+    return 18 if h == 0 else 14 if h < .5 else 10 if h < 2 else 5 if h < 5 else 0
+
+
+def score_of(rating, h, aff):
+    base = .72 * (rating if rating is not None else 58.0555) + hours_bonus(h)
+    if aff:
+        base += 13 if h < 5 else 4
+    return round(min(100, base), 1)
+
+
+def legacy_affinity(g):
+    """Old data stored no taste flag; it shows up as a score bonus."""
+    if 'aff' in g:
+        return bool(g['aff'])
+    expected = score_of(g.get('rating'), g.get('hours', 0), False)
+    return g.get('score', 0) - expected > 2 or (g.get('score') == 100 and expected < 100)
+
+
+def new_tier(rating, h, aff):
+    if h >= 10:
+        return 'played'
+    if h < 2 and rating is not None and (rating >= 94 or (aff and rating >= 90)):
+        return 'must'
+    if aff and h < 5:
+        return 'taste'
+    if h < 2 and rating is not None and rating < 70:
+        return 'skip'
+    return 'try'
+
+
+def fetch_json(url, tries=4):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'game-picker-library-refresh'})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read().decode('utf-8', 'replace'))
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 403, 502, 503):
+                time.sleep(30 * (i + 1))
+                continue
+            return None
+        except Exception:
+            time.sleep(5 * (i + 1))
+    return None
+
+
+def url_ok(url):
+    try:
+        req = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'game-picker-library-refresh'})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def fill_cache(cache, appids):
+    todo = [a for a in appids if not {'spy', 'store', 'img'} <= set(cache.get(str(a), {}))]
+    print(f'Fetching Steam metadata for {len(todo)} games…')
+    for n, appid in enumerate(todo, 1):
+        e = cache.setdefault(str(appid), {})
+        if 'img' not in e:
+            e['img'] = {'header': url_ok(f'{CDN}{appid}/header.jpg'), 'lib': url_ok(f'{CDN}{appid}/library_600x900.jpg')}
+        if 'spy' not in e:
+            d = fetch_json(f'https://steamspy.com/api.php?request=appdetails&appid={appid}')
+            tags = list(d['tags'])[:20] if d and isinstance(d.get('tags'), dict) else []
+            e['spy'] = {'genre': d.get('genre', ''), 'tags': tags} if d else None
+            time.sleep(1.05)
+        if 'store' not in e:
+            flt = 'genres,categories' if e['img']['header'] else 'basic,genres,categories'
+            d = fetch_json(f'https://store.steampowered.com/api/appdetails?appids={appid}&filters={flt}&l=english')
+            data = ((d or {}).get(str(appid)) or {}).get('data') or {}
+            data = data if isinstance(data, dict) else {}
+            e['store'] = {'genres': [g['description'] for g in data.get('genres', [])],
+                          'cats': sorted({c['id'] for c in data.get('categories', [])})} if d else None
+            if not e['img']['header']:
+                e['header'] = data.get('header_image')
+            time.sleep(1.6)
+        if n % 20 == 0:
+            save_cache(cache)
+            print(f'  {n}/{len(todo)}')
+    save_cache(cache)
+
+
+def save_cache(cache):
+    tmp = CACHE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(dict(sorted(cache.items(), key=lambda kv: int(kv[0]))), f, ensure_ascii=False, separators=(',', ':'))
+        f.write('\n')
+    os.replace(tmp, CACHE)
+
+
+def enrich(game, meta):
+    spy = (meta or {}).get('spy') or {}
+    store = (meta or {}).get('store') or {}
+    tags = spy.get('tags') or []
+    cats = set(store.get('cats') or [])
+    genres = set(store.get('genres') or []) | set(t.strip() for t in (spy.get('genre') or '').split(',') if t.strip())
+    strong = tags[:12]
+    moods = [m for m, wanted in MOOD_TAGS.items() if wanted & set(strong)]
+    if 'Souls-like' in tags[:20] and 'souls' not in moods:
+        moods.append('souls')
+    if 'Strategy' in genres and 'strategy' not in moods:
+        moods.append('strategy')
+    multi = bool(cats & MULTI_CATS) or bool(MULTI_TAGS & set(strong))
+    if multi:
+        moods.append('multi')
+    # 2 = multiplayer only (no single-player mode listed), 1 = has multiplayer modes
+    mp = (2 if cats and 2 not in cats else 1) if multi else 0
+    session = 'medium'
+    for t in tags[:10]:
+        if t in QUICK_TAGS:
+            session = 'quick'
+            break
+        if t in LONG_TAGS:
+            session = 'long'
+            break
+    header = (meta or {}).get('header') or ''
+    hm = re.search(r'/apps/\d+/([0-9a-f]{40})/header', header)
+    img = (meta or {}).get('img') or {}
+    return {
+        'm': moods,
+        's': session,
+        'tags': [t for t in tags if t not in GENERIC_TAGS][:3],
+        'coop': bool(cats & COOP_CATS),
+        'mp': mp,
+        'ctl': 2 if 28 in cats else 1 if 18 in cats else 0,
+        'software': bool(genres & SOFTWARE_GENRES) and not (genres - SOFTWARE_GENRES - {'Free To Play', 'Early Access', 'Indie'}),
+        'hdrHash': hm.group(1) if hm else None,
+        'noHdr': img.get('header') is False and not hm,
+        'noLib': img.get('lib') is False,
+    }
+
+
+def build(page_path, fetch):
+    page = read_page(page_path)
+    rows = parse_games(page)
+    if not rows:
+        sys.exit('No games found. Save the calculator page after the games table has loaded.')
+    profile = parse_profile(page)
+    prev = load_previous()
+    cache = json.load(open(CACHE, encoding='utf-8')) if os.path.exists(CACHE) else {}
+    if fetch:
+        fill_cache(cache, [r['appid'] for r in rows])
+
+    out, added, moved = [], [], []
+    for r in rows:
+        h = hours_of(r['minutes'])
+        old = prev.get(r['appid'])
+        aff = legacy_affinity(old) if old else False
+        x = enrich(r, cache.get(str(r['appid'])))
+        if old:
+            tier = 'played' if h >= 10 else old.get('tier', 'try')
+            if old.get('tier') != tier:
+                moved.append(f"{r['name']}: {old.get('tier')} -> {tier}")
+        else:
+            tier = new_tier(r['rating'], h, aff)
+            added.append(r['name'])
+        eligible = not (x['software'] or NOT_A_GAME.search(r['name']))
+        if old and old.get('wheelEligible') is False:
+            eligible = False
+        g = {'appid': r['appid'], 'name': r['name'], 'hours': h, 'rating': r['rating'], 'tier': tier,
+             'score': score_of(r['rating'], h, aff)}
+        if r['price'] is not None:
+            g['price'] = r['price']
+        if aff:
+            g['aff'] = 1
+        if x['coop'] or (old and old.get('coop')):
+            g['coop'] = 1
+        if x['mp'] or g.get('coop'):
+            g['mp'] = x['mp'] or 1
+        if x['ctl']:
+            g['ctl'] = x['ctl']
+        if not eligible:
+            g['wheelEligible'] = False
+        if x['m']:
+            g['m'] = x['m']
+        if x['s'] != 'medium':
+            g['s'] = x['s']
+        if x['tags']:
+            g['tags'] = x['tags']
+        if r['capHash']:
+            g['ch'] = r['capHash']
+        if x['hdrHash']:
+            g['hh'] = x['hdrHash']
+        elif x['noHdr']:
+            g['noHdr'] = 1
+        if x['noLib']:
+            g['noLib'] = 1
+        out.append(g)
+
+    total_hours = round(sum(g['hours'] for g in out), 1)
+    played = sum(1 for g in out if g['hours'] > 0)
+    stats = {'count': len(out), 'hours': total_hours, 'unplayed': len(out) - played,
+             'under2': sum(1 for g in out if g['hours'] < 2),
+             'unplayedValue': round(sum(g.get('price') or 0 for g in out if g['hours'] == 0), 2)}
+    profile.update(updated=date.today().isoformat(), source='SteamDB calculator')
+    with open(OUT, 'w', encoding='utf-8') as f:
+        f.write('/* Generated by tools/update_library.py from a SteamDB calculator snapshot. Do not edit by hand. */\n')
+        f.write('window.PROFILE=' + json.dumps(profile, ensure_ascii=False) + ';\n')
+        f.write('window.STATS=' + json.dumps(stats) + ';\n')
+        f.write('window.GAMES=[\n' + ',\n'.join(json.dumps(g, ensure_ascii=False, separators=(',', ':')) for g in out) + '\n];\n')
+    print(f'Wrote {len(out)} games ({total_hours:,} h) to library.js')
+    print(f'New games: {len(added)}' + (': ' + '; '.join(added) if added else ''))
+    if moved:
+        print('Tier changes: ' + '; '.join(moved))
+    missing = [r['name'] for r in rows if str(r['appid']) not in cache]
+    if missing:
+        print(f'{len(missing)} games have no Steam metadata yet; run again with --fetch to add genres and tags.')
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('page', help='Saved SteamDB calculator page (.mht, .mhtml or .html)')
+    ap.add_argument('--fetch', action='store_true', help='Fetch missing genres and tags from Steam (slow)')
+    args = ap.parse_args()
+    build(args.page, args.fetch)

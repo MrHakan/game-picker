@@ -1,33 +1,53 @@
-const CACHE='game-picker-v3';
-const RUNTIME='game-picker-runtime-v1';
+// Offline support. App files: network first (so library updates show up at once), cache as fallback.
+// Steam artwork: cache first, always fetched with CORS so the wheel canvas can draw it.
+const CACHE='game-picker-v4';
+const ART='game-picker-art-v1';
+const ART_LIMIT=600;
 const CORE=[
-  './','./index.html','./styles.css','./mobile.css','./mode-visuals.css','./meta-features.css',
-  './app.js','./meta-features.js','./stats.js','./manifest.webmanifest','./icon.svg',
-  './data-01.js','./data-02.js','./data-03.js','./data-04.js','./data-05.js','./data-06.js','./data-07.js',
-  './data-08.js','./data-09.js','./data-10.js','./data-11.js','./data-12.js','./data-13.js'
+  './','./index.html','./styles.css','./app.js','./meta-features.js','./library.js',
+  './manifest.webmanifest','./icon.svg',
+  './fonts/big-shoulders-display-latin-wght-normal.woff2','./fonts/big-shoulders-display-latin-ext-wght-normal.woff2',
+  './fonts/instrument-sans-latin-standard-normal.woff2','./fonts/instrument-sans-latin-ext-standard-normal.woff2',
+  './fonts/martian-mono-latin-standard-normal.woff2','./fonts/martian-mono-latin-ext-standard-normal.woff2'
 ];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',event=>{
-  event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>![CACHE,RUNTIME].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
+  event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>![CACHE,ART].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
 });
+
+function timeout(ms){return new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout')),ms))}
+async function networkFirst(req){
+  const cache=await caches.open(CACHE);
+  try{
+    const res=await Promise.race([fetch(req),timeout(5000)]);
+    if(res&&res.ok)cache.put(req,res.clone());
+    return res;
+  }catch{
+    return (await cache.match(req,{ignoreSearch:true}))||(req.mode==='navigate'&&await cache.match('./index.html'))||Response.error();
+  }
+}
+async function trim(cache){
+  const keys=await cache.keys();
+  if(keys.length>ART_LIMIT)await Promise.all(keys.slice(0,keys.length-ART_LIMIT).map(k=>cache.delete(k)));
+}
+async function artwork(req){
+  const cache=await caches.open(ART);
+  const cached=await cache.match(req.url);
+  if(cached)return cached;
+  try{
+    const res=await fetch(req.url,{mode:'cors',credentials:'omit'});
+    if(res.ok){await cache.put(req.url,res.clone());trim(cache)}
+    return res;
+  }catch{
+    try{return await fetch(req)}catch{return new Response('',{status:504,statusText:'Offline'})}
+  }
+}
 self.addEventListener('fetch',event=>{
   const req=event.request;
   if(req.method!=='GET')return;
   const url=new URL(req.url);
-  if(url.origin===location.origin){
-    event.respondWith(caches.match(req).then(cached=>{
-      const fresh=fetch(req).then(res=>{if(res&&res.ok){const clone=res.clone();caches.open(CACHE).then(c=>c.put(req,clone));}return res;}).catch(()=>cached);
-      return cached||fresh;
-    }));
-    return;
-  }
-  if(url.hostname.includes('steamstatic.com')){
-    event.respondWith(caches.open(RUNTIME).then(async cache=>{
-      const cached=await cache.match(req);
-      if(cached)return cached;
-      try{const res=await fetch(req,{mode:'no-cors'});cache.put(req,res.clone());return res}catch{return new Response('',{status:504,statusText:'Offline'})}
-    }));
-  }
+  if(url.origin===location.origin){event.respondWith(networkFirst(req));return}
+  if(url.hostname.endsWith('steamstatic.com'))event.respondWith(artwork(req));
 });
