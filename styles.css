@@ -255,6 +255,10 @@ option{background:var(--stage);color:var(--paper)}
 .gtitle{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sub{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:4px;font-size:12.5px;color:var(--dim)}
 .sub .tag{color:var(--faint)}
+.sub .mode{padding:1px 7px;border:1px solid color-mix(in srgb,var(--signal) 45%,var(--line));border-radius:999px;color:var(--signal);font:600 10.5px var(--mono);font-stretch:87.5%;letter-spacing:.04em;text-transform:uppercase}
+.coop-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:14px 0 6px}
+.coop-bar[hidden]{display:none}
+.coop-bar .btn{min-height:36px}
 .sub .warn{color:var(--hot)}
 .badge{font:600 10px var(--mono);font-stretch:87.5%;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:5px;border:1px solid var(--line);color:var(--dim)}
 .badge.must{color:var(--bulb);border-color:color-mix(in srgb,var(--bulb) 50%,transparent)}
@@ -422,6 +426,7 @@ label.small-btn{cursor:pointer}
   .scoreboard dt{font-size:9px}
   .command-bar{margin:0 -14px 12px;padding:8px 14px;gap:10px}
   .wheel-stage{gap:14px;padding-top:2px}
+  .coop-bar .btn{flex:1 1 100%}
   .command-label{display:none}
   .command-scroll{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;mask-image:linear-gradient(90deg,#000 88%,transparent)}
   .meta-btn{border-color:var(--line);flex:none}

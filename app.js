@@ -154,7 +154,7 @@ function buzz(pattern){if(!CAN_VIBRATE||!$('#hapticsEnabled').checked)return;try
 function tick(now){if(now-lastTick<38)return;lastTick=now;tone(1250,.025,.012,'square');buzz(7);if(!REDUCED_MOTION.matches)$('#pointer').animate([{transform:'rotate(-22deg)'},{transform:'rotate(0deg)'}],{duration:140,easing:'cubic-bezier(.2,.8,.3,1)'})}
 function weightedIndex(arr){if(!$('#weighted').checked||$('#riskLevel').value==='chaos')return Math.floor(Math.random()*arr.length);let ws=arr.map(smartWeight),t=ws.reduce((a,b)=>a+b,0),r=Math.random()*t;for(let i=0;i<ws.length;i++){r-=ws[i];if(r<=0)return i}return arr.length-1}
 function controlsLocked(){return state.commitment&&state.commitment.until>Date.now()}
-function setSpinControls(disabled){['#spin','#hubSpin','#randomize','#draftBtn'].forEach(s=>$(s).disabled=disabled)}
+function setSpinControls(disabled){['#spin','#hubSpin','#randomize','#draftBtn','#coopSpin'].forEach(s=>$(s).disabled=disabled)}
 function spin(customGames,opts={}){
   if(state.spinning||(controlsLocked()&&!opts.commitmentBypass))return;if(customGames)drawWheel(customGames);if(!visibleWheel.length)return;
   state.spinning=true;setSpinControls(true);$('#result').classList.remove('show');
@@ -195,10 +195,28 @@ function toggleFav(g){if(!g)return;state.favs.has(g.appid)?state.favs.delete(g.a
 /* Library */
 function trackedUnplayed(){return GAMES.filter(g=>g.hours===0&&getStatus(g)==='unplayed').length}
 function renderProgress(){let left=trackedUnplayed(),done=Math.max(0,STATS.unplayed-left),pct=STATS.unplayed?done/STATS.unplayed*100:0;$('#sProgress').textContent=left.toLocaleString();$('#progressFill').style.width=`${pct}%`;$('#progressLabel').textContent=`${done} of ${STATS.unplayed} started`}
-function tierCounts(){let o={all:GAMES.length};for(const g of GAMES)o[g.tier]=(o[g.tier]||0)+1;return o}
-function renderTabs(){let c=tierCounts(),tabs=[['must','Must play'],['taste','Your taste'],['try','Try it'],['skip','Skip'],['played','Played enough'],['all','All']];$('#tabs').innerHTML=tabs.map(([k,v])=>`<button class="tab ${state.tab===k?'active':''}" type="button" role="tab" aria-selected="${state.tab===k}" data-tab="${k}">${v}<span>${c[k]||0}</span></button>`).join('')}
+function tierCounts(){let o={all:GAMES.length,coop:0};for(const g of GAMES){o[g.tier]=(o[g.tier]||0)+1;if(g.coop)o.coop++}return o}
+/* Co-op list: every co-op game whatever its tier or playtime, by mode (cm: o online, l couch, n LAN). */
+const COOP_MODES=[['all','All co-op',()=>true],['online','Online',g=>(g.cm||'').includes('o')],['couch','Couch',g=>(g.cm||'').includes('l')]];
+let coopMode='all';
+const coopMatch=g=>g.coop&&COOP_MODES.find(m=>m[0]===coopMode)[2](g);
+const coopBadges=g=>[['o','Online'],['l','Couch'],['n','LAN']].filter(([k])=>(g.cm||'').includes(k)).map(([,v])=>`<span class="mode">${v}</span>`).join('')||'<span class="mode">Co-op</span>';
+function coopWheelPool(){return filteredList().arr.filter(g=>g.wheelEligible&&!isCooling(g))}
+function renderCoopBar(){
+  const on=state.tab==='coop';$('#coopBar').hidden=!on;if(!on)return;
+  $('#coopModes').innerHTML=COOP_MODES.map(([k,label,test])=>{const n=GAMES.filter(g=>g.coop&&test(g)).length;return `<button type="button" class="${coopMode===k?'active':''}" aria-pressed="${coopMode===k}" data-coop-mode="${k}">${label}<small>${n}</small></button>`}).join('');
+  const n=coopWheelPool().length;$('#coopSpin').disabled=!n||state.spinning||controlsLocked();$('#coopSpin').textContent=n>requestedWheelSize(n)?`Spin ${requestedWheelSize(n)} of ${n}`:`Spin these ${n}`;
+}
+function spinCoop(){
+  if(state.spinning||controlsLocked())return;const pool=coopWheelPool();if(!pool.length)return;
+  const wheel=weightedSample(pool,requestedWheelSize(pool.length));setSpinControls(true);$('#result').classList.remove('show');drawWheel(wheel);
+  $('#poolText').innerHTML=`<b>${wheel.length}</b> co-op games on the wheel${wheel.length<pool.length?` · drawn from ${pool.length}`:''}`;
+  $('#marquee').scrollIntoView({behavior:REDUCED_MOTION.matches?'auto':'smooth',block:'center'});
+  setTimeout(()=>spin(wheel),REDUCED_MOTION.matches?0:500);
+}
+function renderTabs(){let c=tierCounts(),tabs=[['must','Must play'],['taste','Your taste'],['try','Try it'],['skip','Skip'],['played','Played enough'],['coop','Co-op'],['all','All']];$('#tabs').innerHTML=tabs.map(([k,v])=>`<button class="tab ${state.tab===k?'active':''}" type="button" role="tab" aria-selected="${state.tab===k}" data-tab="${k}">${v}<span>${c[k]||0}</span></button>`).join('')}
 function filteredList(){
-  let q=$('#search').value.trim().toLowerCase(),sort=$('#sortSelect').value,arr=GAMES.filter(g=>(state.tab==='all'||g.tier===state.tab)&&(!q||g.name.toLowerCase().includes(q)));
+  let q=$('#search').value.trim().toLowerCase(),sort=$('#sortSelect').value,arr=GAMES.filter(g=>(state.tab==='all'||(state.tab==='coop'?coopMatch(g):g.tier===state.tab))&&(!q||g.name.toLowerCase().includes(q)));
   const w=new Map(arr.map(g=>[g.appid,smartWeight(g)]));
   const by={weight:(a,b)=>w.get(b.appid)-w.get(a.appid)||((b.rating||0)-(a.rating||0)),rating:(a,b)=>(b.rating??-1)-(a.rating??-1),hours:(a,b)=>b.hours-a.hours||a.name.localeCompare(b.name),name:(a,b)=>a.name.localeCompare(b.name)}[sort]||(()=>0);
   return {arr:arr.sort(by),w};
@@ -208,7 +226,8 @@ function resetListLimit(){listLimit=PAGE}
 function renderList(){
   let {arr,w}=filteredList(),total=arr.length;arr=arr.slice(0,listLimit);
   $('#list').innerHTML=(arr.length?arr.map(g=>{let jailed=(state.dodges[g.appid]||0)>=5,cooling=isCooling(g),status=getStatus(g),pin=state.pins.has(g.appid),fav=state.favs.has(g.appid);
-    return `<div class="game ${jailed?'jailed':''}"><img class="cover" loading="lazy" decoding="async" src="${capsule(g)}" alt="" onerror="this.style.visibility='hidden'"><div class="gmain"><div class="gtitle">${esc(g.name)}</div><div class="sub"><span class="badge ${g.tier}">${TIER_LABEL[g.tier]}</span><span>${status}</span>${jailed?'<span class="warn">jail</span>':''}${cooling?'<span class="warn">cooldown</span>':''}${(g.tags||[]).slice(0,2).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div></div><div class="hours num">${fmtHours(g.hours)}</div><div class="rating num">${g.rating!=null?g.rating.toFixed(1)+'%':'—'}</div><div class="score num">${g.wheelEligible?Math.round(w.get(g.appid)):'—'}</div><div class="row-actions"><button class="pin ${pin?'on':''}" type="button" data-pin="${g.appid}" aria-pressed="${pin}" title="Pin" aria-label="Pin ${esc(g.name)}">${ICON_PIN}</button><button class="star ${fav?'on':''}" type="button" data-id="${g.appid}" aria-pressed="${fav}" title="Favorite" aria-label="Favorite ${esc(g.name)}">★</button></div></div>`}).join(''):`<div class="empty">No games here. Clear the search or pick another tier.</div>`)+(total>arr.length?`<div class="list-more"><button class="btn" type="button" data-more>Show ${Math.min(PAGE,total-arr.length)} more · ${total-arr.length} left</button></div>`:'');
+    return `<div class="game ${jailed?'jailed':''}"><img class="cover" loading="lazy" decoding="async" src="${capsule(g)}" alt="" onerror="this.style.visibility='hidden'"><div class="gmain"><div class="gtitle">${esc(g.name)}</div><div class="sub"><span class="badge ${g.tier}">${TIER_LABEL[g.tier]}</span><span>${status}</span>${jailed?'<span class="warn">jail</span>':''}${cooling?'<span class="warn">cooldown</span>':''}${state.tab==='coop'?coopBadges(g):(g.tags||[]).slice(0,2).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div></div><div class="hours num">${fmtHours(g.hours)}</div><div class="rating num">${g.rating!=null?g.rating.toFixed(1)+'%':'—'}</div><div class="score num">${g.wheelEligible?Math.round(w.get(g.appid)):'—'}</div><div class="row-actions"><button class="pin ${pin?'on':''}" type="button" data-pin="${g.appid}" aria-pressed="${pin}" title="Pin" aria-label="Pin ${esc(g.name)}">${ICON_PIN}</button><button class="star ${fav?'on':''}" type="button" data-id="${g.appid}" aria-pressed="${fav}" title="Favorite" aria-label="Favorite ${esc(g.name)}">★</button></div></div>`}).join(''):`<div class="empty">No games here. Clear the search or pick another list.</div>`)+(total>arr.length?`<div class="list-more"><button class="btn" type="button" data-more>Show ${Math.min(PAGE,total-arr.length)} more · ${total-arr.length} left</button></div>`:'');
+  renderCoopBar();
 }
 function renderHistory(){let h=state.history;$('#historyList').innerHTML=h.length?h.map(x=>`<div class="history-row"><span>${esc(x.name)}</span><small>${new Date(x.at).toLocaleString()}</small></div>`).join(''):'<div class="empty">No spins yet. The wheel is waiting.</div>'}
 function renderJail(){let arr=GAMES.filter(g=>(state.dodges[g.appid]||0)>=5).sort((a,b)=>(state.dodges[b.appid]||0)-(state.dodges[a.appid]||0));$('#jailCount').textContent=arr.length;$('#jailBtn').classList.toggle('has-inmates',arr.length>0);$('#jailList').innerHTML=arr.length?arr.map(g=>`<div class="jail-row"><img src="${capsule(g)}" alt=""><div><b>${esc(g.name)}</b><small>${state.dodges[g.appid]} dodges</small></div><button class="btn" type="button" data-jail-spin="${g.appid}">Face it</button></div>`).join(''):`<div class="empty">Nobody is in jail. Reroll the same game five times and it lands here.</div>`}
@@ -266,6 +285,7 @@ $('#spin').onclick=()=>spin();$('#hubSpin').onclick=()=>spin();$('#randomize').o
 $('#finalSpin').onclick=()=>{if(!state.draft.length)return;closeModal('draftModal');drawWheel(state.draft);spin(state.draft,{draft:true})};
 $('#openSteam').onclick=()=>state.result&&window.open(`https://store.steampowered.com/app/${state.result.appid}/`,'_blank','noopener');$('#pinResult').onclick=()=>togglePin(state.result);$('#shareResult').onclick=shareResult;$('#statusSelect').onchange=()=>state.result&&setStatus(state.result,$('#statusSelect').value);$$('[data-feedback]').forEach(b=>b.onclick=()=>feedback(b.dataset.feedback));
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;state.tab=b.dataset.tab;resetListLimit();renderTabs();renderList()});
+$('#coopModes').addEventListener('click',e=>{const b=e.target.closest('[data-coop-mode]');if(!b)return;coopMode=b.dataset.coopMode;resetListLimit();renderList()});$('#coopSpin').onclick=spinCoop;
 $('#list').addEventListener('click',e=>{if(e.target.closest('[data-more]')){listLimit+=PAGE;renderList();return}const pin=e.target.closest('[data-pin]'),star=e.target.closest('.star[data-id]');if(pin)togglePin(GAMES.find(g=>g.appid===+pin.dataset.pin));else if(star)toggleFav(GAMES.find(g=>g.appid===+star.dataset.id))});
 $('#jailList').addEventListener('click',e=>{const b=e.target.closest('[data-jail-spin]');if(!b)return;let g=GAMES.find(x=>x.appid===+b.dataset.jailSpin);closeModal('jailModal');drawWheel([g]);spin([g])});
 $('#resetBtn').onclick=()=>{$('#search').value='';state.tab='must';resetDecision();renderTabs();renderList()};$('#historyBtn').onclick=()=>openModal('historyModal');$('#jailBtn').onclick=()=>{renderJail();openModal('jailModal')};$$('[data-close]').forEach(b=>b.onclick=()=>closeModal(b.dataset.close));$$('.modal').forEach(m=>m.onclick=e=>{if(e.target===m)closeModal(m.id)});$('#clearHistory').onclick=()=>{if(!confirm('Clear the whole spin history?'))return;state.history=[];save('sbpHistory',[]);renderHistory();updateWheel()};$('#revealClose').onclick=hideReveal;$('#reveal').onclick=e=>{if(e.target.id==='revealBackdrop'||e.target.id==='reveal')hideReveal()};

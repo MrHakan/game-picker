@@ -379,6 +379,8 @@ def enrich(game, meta):
         's': session,
         'tags': [t for t in tags if t not in GENERIC_TAGS][:3],
         'coop': bool(cats & COOP_CATS),
+        # Co-op modes: o = online, l = couch (shared/split screen), n = LAN.
+        'cm': ''.join(c for c, ids in (('o', {38}), ('l', {39, 24}), ('n', {48})) if cats & ids),
         'mp': mp,
         'ctl': 2 if 28 in cats else 1 if 18 in cats else 0,
         'software': bool(genres & SOFTWARE_GENRES) and not (genres - SOFTWARE_GENRES - {'Free To Play', 'Early Access', 'Indie'}),
@@ -438,6 +440,8 @@ def build(page_path, fetch, steam_key=None, steamid=None, country='tr'):
             g['aff'] = 1
         if x['coop'] or (old and old.get('coop')):
             g['coop'] = 1
+            if x['cm']:
+                g['cm'] = x['cm']
         if x['mp'] or g.get('coop'):
             g['mp'] = x['mp'] or 1
         if x['ctl']:

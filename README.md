@@ -21,6 +21,7 @@ has no backend and no Steam login; all progress stays in your browser.
 - **Tonight**: time to play (30 min to all night), mood (chill, story, exploration, strategy, souls pain, sweaty, brain off, sandbox, with friends) with a live count per mood, playtime so far and minimum SteamDB rating
 - **Fine-tune**: risk level, special modes (Backlog Archaeology, Hidden Gem, Finish What You Started), energy, device, tier, presets, recent-pick protection, "Not today" cooldown, wheel modifiers and five wheel themes (Marquee, Steam, Bonfire, Casino, Retro arcade)
 - **Pick 3** draft with a final spin, a pinned-only wheel and an optional 30-minute **No reroll** commitment
+- **Co-op list**: every co-op game in the library whatever its tier or playtime, filtered by online or couch (shared/split screen) co-op, with its own co-op wheel
 - Moods, session length, multiplayer and controller support come from each game's Steam genres and user tags
 
 **Learning and tracking**
