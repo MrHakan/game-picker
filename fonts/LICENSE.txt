@@ -1,8 +1,8 @@
-Self-hosted from Fontsource (https://fontsource.org). All three families are licensed under the SIL Open Font License 1.1.
+Self-hosted from Fontsource (https://fontsource.org), licensed under the SIL Open Font License 1.1.
 
-- Big Shoulders Display: Copyright The Big Shoulders Project Authors (https://github.com/xotypeco/big_shoulders)
-- Instrument Sans: Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
-- Martian Mono: Copyright 2020 The Martian Mono Project Authors (https://github.com/evilmartians/mono)
+- Commissioner: Copyright 2019 The Commissioner Project Authors (https://github.com/kosbarts/Commissioner)
+  commissioner-*.woff2 keep the weight (400-700) and slant axes; commissioner-flair-*.woff2 are the same
+  family with the flare and volume axes pinned to 100 (weight 400-900 and slant kept).
 
 Full license text:
 

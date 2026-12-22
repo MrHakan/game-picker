@@ -1,6 +1,7 @@
 name: Refresh library from Steam
 
-# Weekly: reads owned games and playtime from the Steam Web API, rebuilds library.js,
+# Weekly: reads owned games and playtime from the Steam Web API, rebuilds library.js and tags.js,
+# looks up critic reviews and art for new games (tools/update_critics.py),
 # commits it when something changed and redeploys the site.
 # Needs a STEAM_API_KEY repository secret (https://steamcommunity.com/dev/apikey) and
 # public game details on the Steam profile. Without the secret the job does nothing.
@@ -40,23 +41,26 @@ jobs:
         env:
           STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
         run: python3 tools/update_library.py --steam-api --fetch
+      - name: Critic reviews and art for new games
+        if: steps.key.outputs.ready == 'true'
+        run: python3 tools/update_critics.py
       - name: Check the new library
         if: steps.key.outputs.ready == 'true'
         run: |
-          node --check library.js
+          for f in library.js tags.js critics.js; do node --check "$f"; done
           node -e "global.window={};require('./library.js');const g=window.GAMES;if(!Array.isArray(g)||g.length<100)throw new Error('library.js has no games');console.log('Library: '+g.length+' games')"
       - name: Commit and redeploy
         if: steps.key.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- library.js tools/steam-meta.json; then
+          if git diff --quiet -- library.js tags.js critics.js about.json tools/steam-meta.json tools/critics-meta.json; then
             echo "Library unchanged; nothing to deploy."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add library.js tools/steam-meta.json
+          git add library.js tags.js critics.js about.json tools/steam-meta.json tools/critics-meta.json
           git commit -m "Refresh library from Steam"
           git push
           # Pushes made with the workflow token do not start other workflows, so start the deploy here.

@@ -1,52 +1,65 @@
-# Steam Backlog Picker
+# Game Picker
 
-My personal "what do I play tonight?" web app: a game-show wheel that picks from my Steam library of 980 games, filtered by time, mood and rating, and learns from what I actually play.
+My "what do I play tonight?" site: eleven small toys that pick a game from my Steam library of 980, with scores from critics I trust and none from IGN.
 
-[![Live demo](https://img.shields.io/badge/live%20demo-mrhakan.github.io%2Fgame--picker-ffc247?style=for-the-badge&logo=githubpages&logoColor=black)](https://mrhakan.github.io/game-picker/)
-![JavaScript](https://img.shields.io/badge/javascript-vanilla-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-![PWA](https://img.shields.io/badge/PWA-offline%20ready-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)
+[![Live](https://img.shields.io/badge/live-mrhakan.github.io%2Fgame--picker-b01f73?style=for-the-badge&logo=githubpages&logoColor=white)](https://mrhakan.github.io/game-picker/)
+![JavaScript](https://img.shields.io/badge/javascript-no%20build%20step-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
+![PWA](https://img.shields.io/badge/PWA-works%20offline-2b59c3?style=for-the-badge&logo=pwa&logoColor=white)
 
-![Steam Backlog Picker screenshot](docs/screenshot.webp)
+![Game Picker front page](docs/screenshot.webp)
 
-The game list is a built-in snapshot of my own Steam library (SteamDB playtime, ratings
-and prices, plus Steam genres and user tags), so the app is tailored to that library. It
-has no backend and no Steam login; all progress stays in your browser.
+The game list is a built-in snapshot of my own library, so the site is made for that library.
+There is no backend and no Steam login. Everything it learns stays in the browser.
 
-## Features
+## Choosing
 
-**Picking**
+Start by saying what you feel like. Type it ("short co-op horror, never played", "something like
+Hollow Knight", "critically acclaimed strategy") or tap the words in the sentence. The wall of
+covers follows along. Then press **Just pick one**, or make it a game:
 
-- A marquee wheel with 12 to 300 games or every match. With 24 games or fewer, each slice shows the game's cover art; the bulbs chase while it spins and flash when it lands
-- Flick the wheel sideways (or drag it with the mouse) to spin it in that direction; on phones it vibrates with each slice and on the win
-- **Tonight**: time to play (30 min to all night), mood (chill, story, exploration, strategy, souls pain, sweaty, brain off, sandbox, with friends) with a live count per mood, playtime so far and minimum SteamDB rating
-- **Fine-tune**: risk level, special modes (Backlog Archaeology, Hidden Gem, Finish What You Started), energy, device, tier, presets, recent-pick protection, "Not today" cooldown, wheel modifiers and five wheel themes (Marquee, Steam, Bonfire, Casino, Retro arcade)
-- **Pick 3** draft with a final spin, a pinned-only wheel and an optional 30-minute **No reroll** commitment
-- **Co-op list**: every co-op game in the library whatever its tier or playtime, filtered by online or couch (shared/split screen) co-op, with its own co-op wheel
-- Moods, session length, multiplayer and controller support come from each game's Steam genres and user tags
+| Toy | How it picks |
+| --- | --- |
+| **Knockout** | Eight games, two at a time. You decide every match |
+| **The wheel** | Spin it or flick it. Slices show the covers |
+| **Booster pack** | Tear it open, turn five cards, keep one. Rarity comes from the critics |
+| **Keep or pass** | Swipe right to keep, left to pass, up to play it now |
+| **Claw machine** | Line it up, drop it, hope it holds. Grab it off centre and it can slip |
+| **Mind reader** | Up to seven questions, each chosen to split what is left in half, then a guess |
+| **The drop** | Balls through pegs. The first cover to catch two wins |
+| **Critics' duel** | Guess which game critics liked more. The winners become a shortlist |
+| **Slot machine** | Three pulls. Hold what you like and spin the rest |
+| **Mystery cover** | A handful of pixels. Take the risk or look closer |
+| **The Unplayed Sea** | The library as a sea chart. Played games are land, and a ship sails to the pick |
 
-**Learning and tracking**
+Every toy plays with tonight's range or with another deck: critics' darlings, games started and
+left, co-op, pinned, second chances, Game Jail, or a collection of your own.
 
-- Feedback after playing (Playing it, Loved it, Skip, Not today) and a status per game (unplayed, tried, playing, finished, dropped)
-- Smart weighting that adjusts future odds, with a score breakdown ("Why this?")
-- **Game Jail** for games dodged five times, spin history and backlog progress
-- Play-session timer with weekly recap
+## Critics
 
-**Command Center**
+Each game page shows what individual outlets gave it: Edge, PC Gamer, Eurogamer, GameSpot, Game
+Informer, The Guardian, Polygon, GamesRadar+ and others. The **Critics** page ranks the library by
+any one of them.
 
-- Daily challenge, bingo card, graveyard (with a redemption wheel), collections, taste profile and a dashboard with library facts (share played, never-launched pile and what it is made of, most played)
-- Arcade modes such as Gacha Reveal, Blind Pick, Mystery Mode and a Boss Fight bracket
-- Launch the pick in Steam, open its store page, or share it as a PNG
+- With three or more outlets, the score is their plain average.
+- With fewer, it leans on the OpenCritic and Metacritic averages.
+- IGN and user reviews are left out. (Metacritic and OpenCritic do count IGN in their own averages.)
+- For a remaster without its own reviews, the page says that the outlets reviewed the original.
 
-**Data and offline**
+About 630 of the 980 games have a score, and 400 of them have three or more outlets. The rest were
+never reviewed by anyone on the list, and the site says so instead of guessing.
 
-- Everything is stored in `localStorage`
-- Export/import your profile as JSON, or move it to another device with a sync link (the data is in the URL fragment, never sent to a server)
-- Installable PWA with a service worker, so it works offline after the first visit. Long-press the home-screen icon for shortcuts to Spin, the Daily challenge and the Dashboard
-- Keyboard: <kbd>Space</kbd> spins, <kbd>R</kbd> reshuffles, <kbd>F</kbd> favorites the pick, <kbd>Esc</kbd> closes dialogs
+## The rest
 
-## Run locally
+- **A game page** with reasons in plain words, the exact odds it had, screenshots, critics, similar games in the library, and buttons to launch it in Steam or share it as a picture
+- **Learning**: "Playing it now", "Loved it", "Not for me" and "Not today" change future odds. Turn a game down five times and it goes to Game Jail
+- **Log**: a game a day, playtime, sessions, recent picks, milestones and bingo
+- **Offline**: installable, and works at sea. Settings has an at-sea mode that leaves out multiplayer-only games, and a button that saves every cover
+- **Backup**: export to a file, or move to another device with a link that never reaches a server
+- Three palettes (day, dusk, night), keyboard controls, and reduced motion respected
 
-No build step. Serve the folder with any static file server, for example:
+## Run it
+
+No build step. Serve the folder and open <http://localhost:8000>:
 
 ```bash
 git clone https://github.com/MrHakan/game-picker.git
@@ -54,63 +67,58 @@ cd game-picker
 python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000>. A local server is needed for the fonts and the service worker.
+Tests: `node --test tests/*.mjs`
 
 ## Updating the library
 
 ### Automatically, every week
 
-`.github/workflows/refresh-library.yml` runs every Monday (and on demand from the Actions
-tab). It reads your owned games and playtime from the Steam Web API, rebuilds
-`library.js`, commits it if anything changed and redeploys the site. To turn it on:
+`.github/workflows/refresh-library.yml` runs every Monday (and on demand from the Actions tab). It
+reads owned games and playtime from the Steam Web API, looks up tags, art and reviews for new
+games, commits what changed and redeploys. To turn it on:
 
 1. Get a Steam Web API key at <https://steamcommunity.com/dev/apikey>.
 2. Add it as a repository secret named `STEAM_API_KEY` (Settings → Secrets and variables → Actions).
 3. Make sure your Steam profile's **Game details** are public.
 
-Without the secret the workflow does nothing. Games already in the library keep their
-rating and price; new games get a rating from their review counts (SteamDB's formula, via
-SteamSpy) and their current price from the Turkish store (`--country` changes this). You can
-run the same refresh locally:
+Without the secret the workflow does nothing. The same refresh works locally:
 
 ```bash
 STEAM_API_KEY=your-key python3 tools/update_library.py --steam-api --fetch
+python3 tools/update_critics.py
 ```
+
+`update_critics.py` only looks up games it has not seen. `--all` starts over, which takes a while
+because Wikipedia limits how fast it can be read.
 
 ### From a SteamDB page
 
 1. Open `https://steamdb.info/calculator/<SteamID64>/?all_games` and wait for the games table to load.
 2. Save the page as a single file (`.mht`) or as HTML.
-3. Run:
+3. Run `python3 tools/update_library.py path/to/page.mht --fetch`, then `python3 tools/update_critics.py`.
 
-   ```bash
-   python3 tools/update_library.py path/to/page.mht --fetch
-   ```
+Tiers and taste flags already in `library.js` are kept, and games past 10 hours move to "Played enough".
 
-The script rewrites `library.js`. It takes playtime, rating, price and cover-art paths from
-the saved page, keeps the tiers and taste flags already in `library.js`, moves games past 10
-hours to "Played enough", and gives new games a tier from the same rules. `--fetch` adds Steam
-genres, user tags, co-op and controller support for games missing from
-`tools/steam-meta.json`, using the public Steam store API and SteamSpy (about 2 seconds per
-new game). Without `--fetch` the script works offline from the cache.
-
-## Project structure
+## Files
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | Page layout and controls |
-| `styles.css` | All styling, including the five themes |
-| `app.js` | Wheel, filters, tonight modes, draft, jail, learning and history |
-| `meta-features.js` | Command Center: sessions, challenges, collections, dashboard, sync, PWA registration |
-| `library.js` | Generated library snapshot: profile, totals and one entry per game |
-| `tools/update_library.py` | Rebuilds `library.js` from a saved SteamDB calculator page or the Steam Web API |
-| `tools/steam-meta.json` | Cached Steam genres, tags and categories per app ID |
-| `sw.js`, `manifest.webmanifest`, `icon.svg`, `icons/` | Offline cache, install metadata, app icons and home-screen shortcuts |
-| `fonts/` | Self-hosted Big Shoulders Display, Instrument Sans and Martian Mono (SIL Open Font License) |
+| `index.html`, `styles.css` | Page shell and all styling |
+| `js/core.js` | Library, filters, odds, reasons, decks and everything that is remembered. No DOM |
+| `js/ask.js` | Turns a typed request into filters by matching Steam tags and game names |
+| `js/tonight.js`, `js/home.js`, `js/press.js`, `js/views.js`, `js/sheet.js` | The sentence, front page, critics, library/log/settings, and the game page |
+| `js/toys/` | One file per toy, listed in `js/toys/index.js` |
+| `js/chart.js` | Draws the sea chart |
+| `library.js`, `tags.js` | Generated: games and their Steam tags |
+| `critics.js`, `about.json` | Generated: reviews and cover art paths; descriptions and screenshots |
+| `tools/` | The scripts that generate those files, and their caches |
+| `sw.js`, `manifest.webmanifest`, `icons/`, `fonts/` | Offline cache, install metadata, icons, and the Commissioner typeface |
 
-## Deployment
+`.github/workflows/pages.yml` runs the tests and deploys to GitHub Pages on every push to `main`.
 
-`.github/workflows/pages.yml` checks the JavaScript syntax, that `library.js` holds valid
-games, that every element the scripts use exists in `index.html` and that every file the
-service worker caches exists, then deploys the folder to GitHub Pages on every push to `main`
-and when the weekly library refresh commits new data.
+## Sources
+
+Outlet scores come from the review tables of English Wikipedia articles (CC BY-SA 4.0), found
+through Wikidata. Averages are OpenCritic's and Metacritic's. Playtime, tags, descriptions and art
+come from Steam, SteamDB and SteamSpy. Game art belongs to its publishers. Commissioner is
+licensed under the SIL Open Font License.
