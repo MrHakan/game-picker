@@ -136,14 +136,17 @@ summary{padding:12px 0;font-weight:600;cursor:pointer;list-style-position:inside
 .rail{display:grid;align-items:start;grid-auto-flow:column;grid-auto-columns:128px;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:16px;margin:0 -16px;padding:8px 16px 10px;scrollbar-width:none}.rail>*{scroll-snap-align:start}
 
 /* ---------- Front page ---------- */
-.hero{position:relative;overflow:hidden;isolation:isolate;padding:clamp(96px,calc(100svh - 640px),250px) 16px 0}
+.hero{position:relative;overflow:hidden;overflow:clip;isolation:isolate;padding:clamp(96px,calc(100svh - 640px),250px) 16px 0}
 .wall{position:absolute;z-index:-1;inset:-70px -60px auto;height:clamp(300px,52svh,460px);display:grid;grid-template-rows:repeat(4,auto);gap:10px;transform:rotate(-5deg);-webkit-mask:linear-gradient(#000 55%,transparent);mask:linear-gradient(#000 55%,transparent)}
 .wall-row{display:flex;width:max-content;will-change:transform}.wall-row .cover{width:96px;margin-right:10px}
 .wall-row:nth-child(n+3){display:none}
 .hero.rush .wall-row{filter:blur(1.5px) saturate(1.2)}
 .hero-card{position:relative;padding:18px 16px 20px;margin:0 -16px;background:var(--margin);border-radius:18px 18px 0 0}
 .hero-card h2{font-size:clamp(1.75rem,7.4vw,2.625rem);font-weight:900;margin-bottom:14px}
-.sail-row{display:flex;gap:8px;margin-top:14px}.sail-row .btn{min-height:58px;text-decoration:none;color:inherit}
+.sail-row{display:flex;gap:8px;margin-top:14px}
+/* The one button that matters stays in reach of a thumb, whatever the height of the screen. */
+@media (max-width:959px){.hero .sail-row{position:sticky;z-index:2;bottom:calc(60px + env(safe-area-inset-bottom));margin:0 -16px;padding:18px 16px 12px;background:linear-gradient(transparent,var(--margin) 18px)}}
+.sail-row .btn{min-height:58px;text-decoration:none;color:inherit}
 .toys{padding:26px 16px 8px}.toys h2{font-size:clamp(1.625rem,6.4vw,2.25rem);font-weight:900}.lead{color:var(--ink2);margin:6px 0 16px;max-width:60ch}
 .shelf{padding:26px 16px 0}.shelf h3,.others h3,.today h3,.same h3{font-size:1.375rem;font-weight:800}.shelf>p{color:var(--ink2);margin:3px 0 4px}
 .today{padding:26px 16px 34px}.today-card{display:grid;grid-template-columns:86px 1fr;gap:16px;align-items:center;width:100%;max-width:620px;margin-top:10px;padding:0;border:0;background:none;text-align:left}.today-card b{display:block;font:800 1.5rem/1.08 var(--display)}.today-card small{display:block;margin-top:6px;font-size:.9375rem;color:var(--ink2)}
@@ -192,7 +195,7 @@ body[data-page=play] .wordmark{display:none}body[data-page=play] .bar{padding-bl
 .wheel-pin{position:absolute;z-index:2;left:50%;top:-2.5%;width:9%;height:13%;margin-left:-4.5%;background:var(--magenta);clip-path:polygon(8% 0,92% 0,100% 22%,50% 100%,0 22%);transform-origin:50% 15%}
 .wheel-hub{position:absolute;inset:39.5%;border:5px solid #2a1c00;border-radius:50%;background:#fff;color:#2a1c00;font:900 clamp(1rem,4.6vw,1.5rem)/1 var(--display)}
 /* swipe */
-.swipe{position:relative;width:min(100%,340px);aspect-ratio:34/47;margin-bottom:4px}
+.swipe{position:relative;width:min(100%,340px,max(250px,calc((100svh - 270px)*.72)));aspect-ratio:34/47;margin-bottom:4px}
 .sw-card{position:absolute;inset:0;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:var(--sheet);box-shadow:0 8px 26px rgb(4 12 18/.28);transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s;touch-action:none;cursor:grab;user-select:none}
 .sw-card:nth-last-child(2){transform:scale(.955) translateY(16px)}.sw-card:nth-last-child(3){transform:scale(.91) translateY(32px)}
 .sw-art{aspect-ratio:auto;flex:1;min-height:0;border-radius:0}.sw-art img{object-position:50% 22%}
