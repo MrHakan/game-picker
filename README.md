@@ -45,7 +45,7 @@ any one of them.
 - IGN and user reviews are left out. (Metacritic and OpenCritic do count IGN in their own averages.)
 - For a remaster or collection, the page says so when the outlets reviewed the original, and uses the new release's own averages if there are any.
 
-About NSCORE of the 980 games have a score, and NFULL of them have three or more outlets. For the rest
+About 650 of the 980 games have a score, and 430 of them have three or more outlets. For the rest
 the script found no reviews, and the site says so instead of guessing.
 
 ## The rest

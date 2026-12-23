@@ -2,7 +2,7 @@
 import * as core from './core.js';
 import {db} from './core.js';
 import {$,$$,toast,plural,calm,keepFocus} from './ui.js';
-import {node,refresh,bus} from './tonight.js';
+import {node,refresh,bus,clearAsk} from './tonight.js';
 import {open,win,close,launch} from './sheet.js';
 import {home} from './home.js';
 import {press} from './press.js';
@@ -42,7 +42,9 @@ function tickClock(){
   $('#sessionBanner').hidden=!a;if(a){$('#sessionGame').textContent=a.name;$('#sessionTime').textContent=core.minutesText((Date.now()-a.start)/60000)}
 }
 setInterval(tickClock,1000);bus.addEventListener('state',tickClock);
-$('#sessionStop').onclick=()=>{const m=core.stopSession();tickClock();if(m)toast(`Logged ${core.minutesText(m)}`);if(page==='log')app.again()};
+$('#sessionStop').onclick=()=>{
+  const a=core.activeSession();if(a&&Date.now()-a.start>core.FORGOTTEN&&!confirm(`This clock has been running for ${core.minutesText((Date.now()-a.start)/60000)}. Log all of it?`)){core.dropSession();tickClock();toast('Clock stopped, nothing logged');return}
+  const m=core.stopSession();tickClock();if(m)toast(`Logged ${core.minutesText(m)}`);if(page==='log')app.again()};
 bus.addEventListener('closed',()=>{if(page==='log'||page==='library')app.again()});
 
 document.addEventListener('keydown',e=>{
@@ -61,7 +63,7 @@ function importLink(){
 }
 refresh();tickClock();
 // An app left open since yesterday starts the evening fresh, the same as a new visit.
-let seen=Date.now();document.addEventListener('visibilitychange',()=>{if(document.hidden){seen=Date.now();return}if(Date.now()-seen>12*3600000){Object.assign(core.tonight,core.loadTonight());refresh();if(!$('dialog[open]'))app.again()}});
+let seen=Date.now();document.addEventListener('visibilitychange',()=>{if(document.hidden){seen=Date.now();return}if(Date.now()-seen>12*3600000){Object.assign(core.tonight,core.loadTonight());clearAsk();refresh();if(!$('dialog[open]'))app.again()}});
 if(location.hash.startsWith('#sync='))importLink();
 else{
   // Home-screen shortcuts open ./?go=pick, ./?go=wheel or ./?go=daily (spin and dashboard are the older names).

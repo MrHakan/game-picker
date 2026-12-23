@@ -24,6 +24,6 @@ export function press(el,app){
     $('#luck',el).disabled=!top.length;
   };
   $('#fresh',el).onchange=e=>{state.fresh=e.target.checked;draw()};$('#luck',el).onclick=()=>{const c=core.choose(top);win(c.game,{chance:c.chance,from:top.length})};
-  el.onclick=e=>{const w=e.target.closest('[data-who]'),o=e.target.closest('[data-open]');if(w){state.who=+w.dataset.who;state.limit=30;draw()}else if(o)open(core.gameById(o.dataset.open));else if(e.target.id==='allOutlets'){state.all=true;e.target.hidden=true;for(const b of $$('[data-who]',el))b.hidden=false}else if(e.target.id==='more'){state.limit+=30;draw()}};
+  el.onclick=e=>{const w=e.target.closest('[data-who]'),o=e.target.closest('[data-open]');if(w){state.who=+w.dataset.who;state.limit=30;draw()}else if(o)open(core.gameById(o.dataset.open));else if(e.target.id==='allOutlets'){state.all=true;e.target.hidden=true;for(const b of $$('[data-who]',el))b.hidden=false}else if(e.target.id==='more'){const n=state.limit;state.limit+=30;draw();$$('.rank',el)[n]?.focus({preventScroll:true})}};
   draw();
 }

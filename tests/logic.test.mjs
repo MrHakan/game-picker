@@ -52,10 +52,19 @@ test('typed requests become filters',()=>{
     ['kısa korku oyunu',{time:'60',mood:'horror'},[]],
     ['Terraria gibi, yorgunum',{energy:'dead'},['like']],
     ['korku olmasın, zombili',{},['!horror','Zombies']],
-    ['arkadaşlarla yarım saat komik bir şey',{company:'friends',time:'30'},['Funny']]
+    ['arkadaşlarla yarım saat komik bir şey',{company:'friends',time:'30'},['Funny']],
+    ['korku oyunu olmasın',{},['!horror']],
+    ['korku oyunu istemiyorum',{},['!horror']],
+    ['korku ve zombi olmasın',{},['!horror','!Zombies']],
+    ['bana Terraria gibi bir oyun öner',{},['like']],
+    ['açık dünya',{},['Open World']],
+    ['at least 90 minutes',{time:'180'},[]],
+    ['85+ on metacritic',{critics:'85'},[]]
   ];
   for(const [text,set,terms] of cases){const r=parse(text);assert.deepEqual(r.set,set,text);assert.deepEqual(r.terms.map(t=>t.type==='like'?'like':(t.not?'!':'')+t.id),terms,text);assert.deepEqual(r.unknown,[],text)}
   assert.deepEqual(parse('spicy horror').unknown,['spicy']);
+  assert.equal(parse("I don't know maybe horror").set.mood,'horror');
+  assert.deepEqual(parse('like bridge constructor').terms,[]);
 });
 test('critics: no IGN, sane scores, honest averages',()=>{
   assert.ok(!core.OUTLETS.some(o=>/\bIGN\b/i.test(o)));let n=0,full=0;
@@ -84,4 +93,5 @@ test('nothing false is said about how much you played',()=>{
 test('today’s game stays put and a second clock saves the first',()=>{
   const day=core.dailyGame();core.setStatus(core.GAMES.find(g=>g.hours<10&&g.rating>90&&g!==day),'finished');assert.equal(core.dailyGame(),day);
   const [a,b]=core.GAMES;core.startSession(a);assert.equal(core.startSession(a),null);assert.equal(core.startSession(b).name,a.name);assert.equal(core.db.sessions[0].appid,a.appid);assert.equal(core.activeSession().appid,b.appid);
+  store.set('gpActiveSession',JSON.stringify({appid:a.appid,name:a.name,start:Date.now()-3*86400000}));const n=core.db.sessions.length;assert.equal(core.startSession(b).minutes,0);assert.equal(core.db.sessions.length,n);
 });

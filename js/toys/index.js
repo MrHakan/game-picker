@@ -24,20 +24,23 @@ const PICTURE={
 export const toyBox=(games,skip)=>`<div class="toybox">${TOYS.filter(t=>t.id!==skip).map(t=>`<a class="toy t-${t.id}" href="#play/${t.id}"><span class="toy-art" aria-hidden="true">${games.length>7?PICTURE[t.id](core.shuffled(games)):''}</span><span class="toy-label"><b>${t.name}</b><small>${t.line}</small></span></a>`).join('')}</div>`;
 
 export function playPage(el,id,app){
-  const toy=TOYS.find(t=>t.id===id)||TOYS[0];let stop=()=>{},ctx=null,won=null;
+  const toy=TOYS.find(t=>t.id===id)||TOYS[0];let stop=()=>{},ctx=null,won=null,read=null;
   el.innerHTML=`<header class="play-head t-${toy.id}"><a class="btn icon" href="#home" aria-label="Back to all toys">${icon('back')}</a><div><h2>${toy.name}</h2><p>${toy.line}</p></div></header>
     <div class="deckbar"><label class="inline-field"><span>Playing with</span><select id="deck" aria-label="Playing with"></select></label><span id="deckNote"></span><button class="btn small" type="button" id="tune">${icon('tune')}Change</button></div>
     <div class="stage t-${toy.id}${toy.wide?' wide':''}" id="stage"></div><section class="others"><h3>Try another</h3>${toyBox(core.draw(core.GAMES.filter(g=>g.wheelEligible&&g.rating>80),14),toy.id)}</section>`;
   const start=()=>{
-    stop();won=null;if(!core.deckNames().some(([k])=>k===tonight.deck)){tonight.deck='tonight';core.saveTonight()}/* its collection was deleted */const games=core.deck(),stage=$('#stage',el);stage.innerHTML='';
+    stop();won=read=null;if(!core.deckNames().some(([k])=>k===tonight.deck)){tonight.deck='tonight';core.saveTonight()}/* its collection was deleted */const games=core.deck(),stage=$('#stage',el);stage.innerHTML='';
     $('#deck',el).innerHTML=core.deckNames().map(([k,n])=>`<option value="${esc(k)}" ${tonight.deck===k?'selected':''}>${esc(n)} (${core.deck(k).length})</option>`).join('');
     $('#deckNote',el).textContent=tonight.deck==='tonight'&&summary()!=='anything goes'?summary():'';$('#tune',el).hidden=tonight.deck!=='tonight';
-    if(games.length<toy.need){stop=()=>{};ctx=null;stage.innerHTML=`<div class="toy-end"><h3>${games.length?`Only ${plural(games.length,'game')} in this deck.`:'This deck is empty.'}</h3><p>${toy.name} needs at least ${toy.need}. Pick another deck${tonight.deck==='tonight'?' or loosen what you asked for':''}.</p><button class="sail small" type="button">${tonight.deck==='tonight'?'Loosen it':'Use tonight’s range'}</button></div>`;$('button',stage).onclick=()=>{if(tonight.deck==='tonight')app.tune();else{tonight.deck='tonight';core.saveTonight();start()}};return}
-    ctx={games,win:(g,o)=>{won=g;win(g,o)},open:g=>open(g),again:start};setAgain(start);stop=toy.mount(stage,ctx)||(()=>{});
+    if(games.length<toy.need){stop=()=>{};ctx=null;stage.innerHTML=`<div class="toy-end"><h3>${games.length?`Only ${plural(games.length,'game')} in this deck.`:'This deck is empty.'}</h3><p>${toy.name} needs at least ${toy.need}. Pick another deck${tonight.deck==='tonight'?' or loosen what you asked for':''}.</p><button class="sail small" type="button">${tonight.deck==='tonight'?'Loosen it':'Use tonight’s range'}</button></div>`;$('button',stage).onclick=()=>{if(tonight.deck==='tonight')app.tune(start);else{tonight.deck='tonight';core.saveTonight();start()}};return}
+    ctx={games,win:(g,o)=>{won=g;win(g,o)},open:g=>{read=g;open(g)},again:start};setAgain(start);stop=toy.mount(stage,ctx)||(()=>{});
   };
-  $('#deck',el).onchange=e=>{tonight.deck=e.target.value;core.saveTonight();start()};$('#tune',el).onclick=()=>app.tune(start);
+  $('#deck',el).onchange=e=>{tonight.deck=e.target.value;core.saveTonight();start()};$('#tune',el).onclick=()=>{stop();stop=()=>{};app.tune(start)}; // whatever was running belongs to the old choice
   // Back from a pick: a fresh round is waiting. The wheel can simply be spun again.
-  const closed=()=>{if(won&&(!toy.keeps||core.isCooling(won)))start()};bus.addEventListener('closed',closed);
+  const closed=()=>{if((won&&!toy.keeps)||[won,read].some(g=>g&&core.isCooling(g)))start()};bus.addEventListener('closed',closed);
+  // Tell the styles how much height is really left for the toy, whatever bars and notes are showing above it.
+  const fit=()=>{const narrow=innerWidth<960;el.style.setProperty('--room',`calc(100svh - ${Math.round($('#stage',el).getBoundingClientRect().top+scrollY+(narrow?62+94:112))}px)`)},watch=new ResizeObserver(fit);
+  for(const bar of [$('#sessionBanner'),$('#commitmentBar'),$('.deckbar',el),$('.play-head',el)])watch.observe(bar);fit();
   start();app.key=k=>ctx?.key?.(k);
-  return()=>{bus.removeEventListener('closed',closed);stop();setAgain(null);app.key=null};
+  return()=>{watch.disconnect();el.style.removeProperty('--room');bus.removeEventListener('closed',closed);stop();setAgain(null);app.key=null};
 }

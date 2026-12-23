@@ -33,7 +33,7 @@ async function more(g){
 function critics(g){
   const c=core.criticsOf(g),n=c?.s?.length||0,avg=[c?.oc&&`OpenCritic ${c.oc}`,c?.mc&&`Metacritic ${c.mc}`,c?.rec&&`${c.rec}% of critics recommend it`].filter(Boolean);
   if(!c||(c.c==null&&!n&&!avg.length))return `<section class="g-critics none"><h3>Critics</h3><p>No reviews found for this game. ${g.rating==null?'Players have not rated it either.':`Players give it ${g.rating.toFixed(0)}% on SteamDB.`}</p></section>`;
-  return `<section class="g-critics"><div class="g-verdict">${stamp(c.c,'big')}<div><h3>${c.c==null?'Critics':core.verdict(c.c)}</h3><p>${c.of?`The outlets below reviewed the original, ${esc(c.of.replace(/ \(.*\)$/,''))}`:n>=3?`Average of ${n} outlets, IGN not included`:avg.length?'From review aggregators':!n?'From review aggregators':n===1?'From a single review':'From two reviews, too few for a score'}${g.rating==null?'':`. Players: ${g.rating.toFixed(0)}%`}</p></div></div>
+  return `<section class="g-critics"><div class="g-verdict">${stamp(c.c,'big')}<div><h3>${c.c==null?'Critics':core.verdict(c)}</h3><p>${c.of?`The outlets below reviewed the original, ${esc(c.of.replace(/ \(.*\)$/,''))}`:n>=3?`Average of ${n} outlets, IGN not included`:avg.length?'From review aggregators':!n?'From review aggregators':n===1?'From a single review':'From two reviews, too few for a score'}${g.rating==null?'':`. Players: ${g.rating.toFixed(0)}%`}</p></div></div>
     ${n?`<ul class="outlets">${c.s.map(([o,text,v])=>`<li><span>${esc(OUTLETS[o])}</span><i><b style="width:${v}%"></b></i><strong>${esc(text)}</strong></li>`).join('')}</ul>`:''}
     <p class="src">${avg.join(' · ')}${avg.length?' · ':''}<a href="${c.w?`https://en.wikipedia.org/wiki/${encodeURIComponent(c.w.replace(/ /g,'_'))}#Reception`:`https://www.metacritic.com/search/${encodeURIComponent(g.name)}/`}" target="_blank" rel="noopener">Where these come from</a></p></section>`;
 }
@@ -65,7 +65,7 @@ dialog.addEventListener('click',e=>{
   else if(act==='fav'||act==='pin'){core.toggle(act==='fav'?'favs':'pins',g);render();more(g);refresh()}
   else if(act==='tonight')win(g,{quiet:true});
   else if(act==='no'){core.dodge(g);if(db.dodges[g.appid]===5)toast(`Five times now. ${g.name} goes to Game Jail.`);const f=again;close();refresh();f?.()}
-  else if(act==='play'){core.giveFeedback(g,'play');const old=core.startSession(g);after(old?`Logged ${core.minutesText(old.minutes)} of ${old.name}. The clock now runs for ${g.name}`:`The clock is running for ${g.name}`)}
+  else if(act==='play'){core.giveFeedback(g,'play');const old=core.startSession(g);after(old?`${old.minutes?`Logged ${core.minutesText(old.minutes)} of ${old.name}`:`The clock for ${old.name} was left on for days, so it was not logged`}. It now runs for ${g.name}`:`The clock is running for ${g.name}`)}
   else if(act==='love'){core.giveFeedback(g,'love');after('Marked finished. More like it will come up')}
   else if(act==='skip'){core.giveFeedback(g,'skip');after('Dropped. You can give it a second chance from the log')}
   else if(act==='notToday'){core.giveFeedback(g,'notToday');after(`Out of the draw for ${plural(+tonight.cooldown,'day')}`)}

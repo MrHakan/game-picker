@@ -29,16 +29,17 @@ export function home(el,app){
   $('#toToys',el).onclick=e=>{e.preventDefault();$('#toybox',el).scrollIntoView({behavior:calm()?'auto':'smooth'})};
 
   /* The wall */
-  const rows=$$('.wall-row',el),runs=[];let busy=false,gone=false,timer;
+  const rows=$$('.wall-row',el),runs=[];let busy=false,gone=false,changed=false,timer;
   const fill=()=>{const need=9,src=range.length?range:GAMES,pickd=core.shuffled(src).slice(0,rows.length*need);rows.forEach((r,i)=>{let part=pickd.slice(i*need,i*need+need);if(part.length<need)part=Array.from({length:need},(_,j)=>src[(i*need+j)%src.length]);r.innerHTML=[...part,...part].map(g=>cover(g,'',i<2)).join('')});
     rows.forEach((r,i)=>{if(runs[i]||calm())return;runs[i]=r.animate([{transform:'translateX(0)'},{transform:'translateX(-50%)'}],{duration:70000+i*9000,iterations:Infinity,direction:i%2?'reverse':'normal'})})};
-  const onRange=()=>{$('#justPick',el).disabled=!range.length||!!core.commitment();clearTimeout(timer);timer=setTimeout(()=>{if(busy||gone)return;const w=$('.wall',el);if(calm())return fill();w.animate([{opacity:1},{opacity:.15}],{duration:160,fill:'forwards'}).onfinish=()=>{fill();w.animate([{opacity:.15},{opacity:1}],{duration:380,fill:'forwards'})}},220)};
+  const onRange=()=>{changed=true;$('#justPick',el).disabled=!range.length||!!core.commitment();clearTimeout(timer);timer=setTimeout(()=>{if(busy||gone)return;const w=$('.wall',el);if(calm())return fill();w.animate([{opacity:1},{opacity:.15}],{duration:160,fill:'forwards'}).onfinish=()=>{fill();w.animate([{opacity:.15},{opacity:1}],{duration:380,fill:'forwards'})}},220)};
   fill();$('#justPick',el).disabled=!range.length||!!core.commitment();bus.addEventListener('range',onRange);
   async function justPick(){
     if(busy||!range.length)return;if(core.commitment()){win(core.gameById(core.commitment().appid));return}
-    busy=true;const b=$('#justPick',el);b.disabled=true;const {game,chance}=core.choose(range);coverPicture(game);cast();$('.hero',el).classList.add('rush');const t0=performance.now(),ms=calm()?60:2100;
+    busy=true;const b=$('#justPick',el);b.disabled=true;changed=false;let {game,chance}=core.choose(range);coverPicture(game);cast();$('.hero',el).classList.add('rush');const t0=performance.now(),ms=calm()?60:2100;
     await new Promise(done=>{(function f(now){const t=Math.min(1,(now-t0)/ms),rate=t<.35?1+t/.35*34:35*(1-(t-.35)/.65)**2+.4;runs.forEach(r=>r&&(r.playbackRate=rate));if(now-(f.at||0)>60+t*170){f.at=now;tick(.9+t*.5)}t<1&&!gone?requestAnimationFrame(f):done()})(t0)});
-    if(gone)return;runs.forEach(r=>r&&(r.playbackRate=1));$('.hero',el)?.classList.remove('rush');busy=false;b.disabled=false;win(game,{chance,from:range.length});
+    if(gone)return;runs.forEach(r=>r&&(r.playbackRate=1));$('.hero',el)?.classList.remove('rush');busy=false;b.disabled=false;if(changed){onRange();if(!range.length)return;({game,chance}=core.choose(range))} // you changed your mind on the way
+    win(game,{chance,from:range.length});
   }
   $('#justPick',el).onclick=justPick;setAgain(justPick);app.key=k=>{if(k===' '){justPick();return true}};
   return()=>{gone=true;clearTimeout(timer);bus.removeEventListener('range',onRange);runs.forEach(r=>r?.cancel());setAgain(null);app.key=null};

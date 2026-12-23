@@ -16,7 +16,7 @@ export function toast(text){const t=$('#toast');t.textContent=text;raise(t);if($
 /* Redraw part of a page without throwing keyboard users back to its start: the control that had focus gets it again. */
 export function keepFocus(root,redraw){
   const a=document.activeElement,data=a&&root.contains(a)&&a!==root?Object.entries(a.dataset).map(([k,v])=>`[data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}="${CSS.escape(v)}"]`).join(''):'',find=a?.id&&root.contains(a)?'#'+CSS.escape(a.id):data&&a.tagName.toLowerCase()+data;
-  redraw();if(!find)return;const again=$(find,root);if(again)again.focus({preventScroll:true});else if(root.tabIndex>=-1&&root.hasAttribute('tabindex'))root.focus({preventScroll:true});
+  const nth=find?$$(find,root).indexOf(a):0;redraw();if(!find)return;const all=$$(find,root),again=all[nth]||all[0];if(again)again.focus({preventScroll:true});else if(root.tabIndex>=-1&&root.hasAttribute('tabindex'))root.focus({preventScroll:true});
 }
 
 /* ---------- Artwork: falls back to a smaller picture, then to the game's name on a plain cover ---------- */

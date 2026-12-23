@@ -57,6 +57,7 @@ function render(){
   const ways=at('#ways');ways.hidden=!!n;if(n)return;const list=core.relaxations().slice(0,4);
   ways.innerHTML=list.length?list.map(([k,c])=>`<button type="button" class="btn small" data-relax="${k}">Drop ${k.startsWith('term:')?'“'+esc(termLabel(tonight.terms[+k.slice(5)]))+'”':RULE_NAMES[k]||k} <small>${plural(c,'game')}</small></button>`).join(''):'<button type="button" class="btn small" data-relax="all">Reset everything</button>';
 }
+export const clearAsk=()=>{at('#ask').value='';at('#askNote').hidden=true};
 export let range=core.pool();
 export function refresh(){core.saveTonight();range=core.pool();render();bus.dispatchEvent(new Event('range'))}
 

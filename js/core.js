@@ -46,10 +46,12 @@ export function loadTonight(now=Date.now()){
   const fresh=now-(saved.at||0)<12*3600000;
   for(const k of Object.keys(DEFAULTS))if(k in saved&&(fresh||LASTING.includes(k)))out[k]=saved[k];
   if(!fresh)Object.assign(out,saved.typed||{});
+  out.terms=(Array.isArray(out.terms)?out.terms:[]).filter(t=>t&&t.id!=null&&['tag','mood','like'].includes(t.type));
   return out;
 }
 export const tonight=loadTonight();
-export function saveTonight(){save('sbpTonight',{...tonight,at:Date.now()})}
+/* Only a real change keeps the evening alive; just opening the page does not. */
+export function saveTonight(){const old=load('sbpTonight',null),now=JSON.stringify(tonight);if(old&&JSON.stringify({...old,at:undefined})===now)return;save('sbpTonight',{...tonight,at:Date.now()})}
 export function resetTonight(){Object.assign(tonight,DEFAULTS,{terms:[]});saveTonight()}
 
 /* ---------- Game knowledge: Steam tags, plus hand-picked name lists that always win ---------- */
@@ -93,7 +95,8 @@ export const OUTLETS=CRITICS.outlets;
 export const criticsOf=g=>CRITICS.by[g.appid]||null;
 export const criticScore=g=>CRITICS.by[g.appid]?.c??null;
 export const outletScore=(g,i)=>CRITICS.by[g.appid]?.s?.find(x=>x[0]===i)||null;
-export const verdict=c=>c>=90?'Critics adored it':c>=80?'Critics loved it':c>=70?'Critics liked it':c>=60?'Critics were split':'Critics were not kind';
+/* Takes the whole entry: a remaster without averages of its own only has the original's reviews, and has to say so. */
+export const verdict=({c,of,mc,oc})=>{const it=of&&!mc&&!oc?'the original':'it';return c>=90?`Critics adored ${it}`:c>=80?`Critics loved ${it}`:c>=70?`Critics liked ${it}`:c>=60?`Critics were split${it==='it'?'':' on the original'}`:`Critics were not kind${it==='it'?'':' to the original'}`};
 
 /* ---------- Similarity: games described by their Steam tags, rare tags counting most ---------- */
 const vectors=new Map(),df=new Map();
@@ -241,7 +244,7 @@ export function reasons(g,F=tonight){
       :g.rating>=78?`It is rated ${g.rating.toFixed(0)}% on SteamDB, which is solid, though more than half your library scores higher.`
       :`Its ${g.rating.toFixed(0)}% on SteamDB is low for your library, so call it a gamble.`);
   }else out.push('SteamDB has no rating for it, so you would be finding out for yourself.');
-  const cr=criticsOf(g);if(cr?.c!=null){const best=cr.s?.length>=3&&[...cr.s].sort((a,b)=>b[2]-a[2])[0];out.push(`${verdict(cr.c)}${best&&best[2]>=80?`, with ${best[1]} from ${OUTLETS[best[0]]}`:cr.c?` (${cr.c} out of 100)`:''}.`)}
+  const cr=criticsOf(g);if(cr?.c!=null){const best=cr.s?.length>=3&&[...cr.s].sort((a,b)=>b[2]-a[2])[0];out.push(`${verdict(cr)}${best&&best[2]>=80?`, with ${best[1]} from ${OUTLETS[best[0]]}`:cr.c?` (${cr.c} out of 100)`:''}.`)}
   const like=(F.terms||[]).find(t=>t.type==='like'&&!t.not&&t.id!==g.appid);
   if(like&&likeSet(like.id).has(g.appid)){const o=gameById(like.id);out.push(`Like ${o.name}, it is ${listWords(sharedTags(g,o))}.`)}
   else{const v=closestVeteran(g);if(v)out.push(`You have ${Math.round(v.hours)} hours in ${v.name}, and this shares ${listWords(sharedTags(g,v))} with it.`)}
@@ -293,8 +296,12 @@ export function weatherAfterPick(){
 export const dayKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const minutesText=m=>m<60?`${Math.round(m)} min`:`${Math.floor(m/60)} h ${Math.round(m%60)} min`;
 export const activeSession=()=>load('gpActiveSession',null);
-/* Returns the minutes logged for another game whose clock was still running, if any. */
-export function startSession(g){const a=activeSession();if(a?.appid===g.appid)return null;const logged=a?{name:a.name,minutes:stopSession()}:null;save('gpActiveSession',{appid:g.appid,name:g.name,start:Date.now(),planned:0});return logged}
+export const FORGOTTEN=12*3600000; // a clock that has run this long was left on by mistake
+/* Returns what happened to another game's clock that was still running: {name, minutes}, with 0 minutes if it was forgotten. */
+export function startSession(g){
+  const a=activeSession(),old=a&&Date.now()-a.start>FORGOTTEN;if(a?.appid===g.appid&&!old)return null;
+  const logged=a&&a.appid!==g.appid?{name:a.name,minutes:old?0:stopSession()}:null;save('gpActiveSession',{appid:g.appid,name:g.name,start:Date.now(),planned:0});return logged}
+export const dropSession=()=>forget('gpActiveSession');
 export function stopSession(){
   const a=activeSession();if(!a)return null;const end=Date.now(),minutes=Math.max(1,(end-a.start)/60000);
   db.sessions.unshift({appid:a.appid,name:a.name,start:a.start,end,minutes});db.sessions=db.sessions.slice(0,1000);save('gpSessions',db.sessions);forget('gpActiveSession');return minutes;

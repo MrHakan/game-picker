@@ -54,6 +54,12 @@ REISSUE = re.compile(r'\b(HD|Remaster(ed)?|Definitive|Enhanced|Complete|Collecto
 # Collections and remasters that Wikidata links straight to the original's article: Shenmue I & II,
 # Metal Gear Solid 3 (Master Collection), Arma: Cold War Assault Remastered.
 BORROWED = {'758330', '2131650', '65790'}
+# Articles that neither Wikidata nor the name leads to.
+TRILOGY = 'Grand Theft Auto: The Trilogy – The Definitive Edition'
+ARTICLES = {'1546970': TRILOGY, '1546990': TRILOGY, '1547000': TRILOGY}
+ORIGINALS = {'2427430': 'S.T.A.L.K.E.R.: Call of Pripyat', '2427410': 'S.T.A.L.K.E.R.: Shadow of Chernobyl', '312840': 'Indigo Prophecy', '43160': 'Metro: Last Light'}
+ARTICLES.update(ORIGINALS)
+BORROWED |= set(ORIGINALS)
 WINDOWS = {'Q1406', 'Q16338'}  # Microsoft Windows, personal computer
 # Outlets that articles spell out in the table's free rows ("rev1 = [[The Guardian]]").
 BY_NAME = {n.lower(): k for k, n in OUTLETS.items()} | {
@@ -109,8 +115,9 @@ def split_top(text, sep='|'):
     return out + [cur]
 
 
-def review_table(wikitext):
-    m = re.search(r'\{\{\s*(?:Video ?game (?:multiple )?(?:platform )?reviews?|VG [Rr]eviews)', wikitext, re.I)
+def template(wikitext, name):
+    """The parameters of the first template with that name (a pattern)."""
+    m = re.search(r'\{\{\s*(?:' + name + ')', wikitext, re.I)
     if not m:
         return {}
     depth, i = 0, m.start()
@@ -133,6 +140,10 @@ def review_table(wikitext):
         if eq and v.strip():
             params[k.strip()] = v.strip()
     return params
+
+
+def review_table(wikitext):
+    return template(wikitext, r'Video ?game (?:multiple )?(?:platform )?reviews?|VG reviews')
 
 
 def plain(v):
@@ -240,17 +251,17 @@ def norm(title):
 def base_name(name):
     """'Horizon Zero Dawn Complete Edition' -> 'Horizon Zero Dawn'"""
     name = re.sub(r'[™®©]', '', name).strip()
-    cut = re.sub(r'\s*[-:–(]?\s*\b(the )?((\d+th )?anniversary|definitive|complete|enhanced|deluxe|gold|ultimate|special|legacy|legendary|remastered|goty|game of the year|director.?s cut|collector.?s|hd)\b.*$', '', name, flags=re.I).strip(' -:–')
+    cut = re.sub(r'\s*[-:–(]?\s*\b(the )?((\d+th )?anniversary|definitive|complete|enhanced|deluxe|gold|ultimate|special|legacy|legendary|remastered|redux|goty|game of the year|director.?s cut|collector.?s|hd)\b.*$', '', name, flags=re.I).strip(' -:–')
     return cut if len(cut) > 2 else name
 
 
 def made_by_same(wikitext, makers):
     """Does the infobox name the developer or publisher that Steam names?"""
-    box = re.search(r'\{\{\s*Infobox video game.*?(?=\n\}\})', wikitext, re.S | re.I)
-    text = norm(re.sub(r'\[\[(?:[^|\]]*\|)?([^\]]*)\]\]', r'\1', ' '.join(re.findall(r'\|\s*(?:developer|publisher)\s*=(.*?)(?=\n\s*\|)', box[0], re.S)))) if box else ''
-    drop = r'\b(inc|llc|ltd|co|corp|corporation|gmbh|ab|sa|srl|games|game|studios?|entertainment|interactive|software|productions?|publishing|digital|the|limited|europe)\b'
+    box = template(wikitext, 'Infobox video game')
+    text = norm(re.sub(r'\[\[(?:[^|\]]*\|)?([^\]]*)\]\]', r'\1', ' '.join(box.get(k, '') for k in ('developer', 'publisher'))).replace('{{', ' ').replace('}}', ' ').replace('|', ' '))
+    drop = r'\b(inc|llc|ltd|co|corp|corporation|gmbh|ab|sa|srl|games|game|studios?|entertainment|interactive|software|productions?|publishing|digital|media|the|limited|europe)\b'
     words = [re.sub(r'\s+', ' ', re.sub(drop, '', norm(m))).strip() for m in makers]
-    return any(len(w) > 2 and re.search(r'\b' + re.escape(w) + r'\b', text) for w in words)
+    return any(len(w) > 1 and re.search(r'\b' + re.escape(w) + r'\b', text) for w in words)
 
 
 def same_game(name, title, article):
@@ -432,6 +443,7 @@ def save(meta):
 def update(meta, todo, names):
     items, steam_ok = steam_items(todo)
     articles, averages, wikidata_ok = wikidata(todo, names)
+    articles.update({i: t for i, t in ARTICLES.items() if i in todo})
     guesses = {}
     for i in todo:
         old = meta.get(i) or {}
@@ -456,7 +468,7 @@ def update(meta, todo, names):
     def add(title, text, article):
         for i in wanted[title]:
             m, name, linked = meta[i], names[i], i in articles
-            if linked and not same_game(name, title, article):
+            if linked and i not in ARTICLES and not same_game(name, title, article):
                 continue
             if not linked:  # found by name only: the names must agree, and so must the makers
                 if m.get('w') or norm(article) not in (norm(name), norm(base_name(name))) or not review_table(text) or not made_by_same(text, m['by']):

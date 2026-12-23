@@ -36,15 +36,15 @@ const PHRASES=[
   [/^(forgotten|ancient|buried)\b/,()=>({special:'archaeology'})],
   [/^(under|less than|shorter than|below|at most|max) (\d+(\.\d+)?) ?(h|hrs?|hours?|m|mins?|minutes?)\b/,(m,set)=>{const o=['30','60','180'],t=hoursToTime(/^h/.test(m[4])?+m[2]:m[2]/60),i=Math.min(t==='night'?2:o.indexOf(t),o.includes(set.time)?o.indexOf(set.time):2);return {time:o[i]}}],
   [/^(\d+(\.\d+)?) ?(\+|plus) ?(h|hrs?|hours?|m|mins?|minutes?)\b/,m=>({time:hoursToTime(/^h/.test(m[4])?+m[1]:m[1]/60)})],
-  [/^(critics?( score)?|metacritic|opencritic)( of| over| above| at least)? ([5-9]\d) ?(%|\+|or (better|more|higher|above))?/,m=>({critics:criticStep(+m[4])})],
-  [/^(rated )?([5-9]\d) ?(%|\+|or (better|more|higher|above))? (by|from|with) (the )?critics\b/,m=>({critics:criticStep(+m[2])})],
+  [/^(critics?'?s?( score)?|metacritic|opencritic)( of| over| above| at least)? ([5-9]\d) ?(%|\+|or (better|more|higher|above))?/,m=>({critics:criticStep(+m[4])})],
+  [/^(rated )?([5-9]\d) ?(%|\+|or (better|more|higher|above))? (by|from|with|on) (the )?(critics|metacritic|opencritic)\b/,m=>({critics:criticStep(+m[2])})],
   [/^(rated |above |over |at least |min(imum)? )?([1-9]\d) ?(%|\+|or (better|more|higher|above|up)|and (up|above)|rating|rated|plus)( rating| rated)?/,m=>({rating:String(Math.min(95,[0,60,70,75,80,85,90,95].filter(x=>x<=+m[3]).pop()||0))})],
-  [/^(rated|above|over|at least) ([5-9]\d)\b/,m=>({rating:String([0,60,70,75,80,85,90,95].filter(x=>x<=+m[2]).pop()||0)})],
+  [/^(rated|above|over|at least) ([5-9]\d)\b(?! ?(h|hrs?|hours?|m|mins?|minutes?)\b)/,m=>({rating:String([0,60,70,75,80,85,90,95].filter(x=>x<=+m[2]).pop()||0)})],
   [/^((critically )?acclaimed|critics('?s?)? (loved|love|choice|darlings?|favou?rites?)|(what |that )?(the )?critics (loved|like|liked|love)|award winning|goty|game of the year|critically)\b/,()=>({critics:'85'})],
   [/^(great|excellent|amazing|highly rated|top rated|the best|best|masterpieces?|brilliant)\b/,()=>({rating:'90'})],
   [/^(half an hour|half hour|a few minutes|few minutes)\b/,()=>({time:'30'})],
-  [/^(\d+) ?(m|mins?|minutes?)\b/,m=>({time:hoursToTime(+m[1]/60)})],
-  [/^(\d+(\.\d+)?) ?(h|hrs?|hours?)\b/,m=>({time:hoursToTime(+m[1])})],
+  [/^(?:at least |over |above |more than )?(\d+) ?(m|mins?|minutes?)\b/,m=>({time:hoursToTime(+m[1]/60)})],
+  [/^(?:at least |over |above |more than )?(\d+(\.\d+)?) ?(h|hrs?|hours?)\b/,m=>({time:hoursToTime(+m[1])})],
   [/^(an|one) hour\b/,()=>({time:'60'})],[/^((a )?(couple|few)( of)?|two|three) hours\b/,()=>({time:'180'})],
   [/^(long|hard|rough) day\b/,()=>({energy:'dead'})],
   [/^(all (night|day|evening|weekend)|(the )?whole (night|day|evening|weekend)|weekend|long haul|epic)\b/,()=>({time:'night'})],
@@ -78,7 +78,7 @@ function gameAt(words){
 function tagAt(words){
   for(let n=Math.min(4,words.length);n>0;n--){
     const key=words.slice(0,n).map(w=>singular(w.replace(/[.,]/g,''))).join('');
-    if(key in ALIASES)return {tag:ALIASES[key],used:n};
+    if(Object.hasOwn(ALIASES,key))return {tag:ALIASES[key],used:n};
     if(TAG_BY_KEY.has(key)&&!(n===1&&SKIP.has(words[0])))return {tag:TAG_BY_KEY.get(key),used:n};
   }
   return null;
@@ -86,16 +86,17 @@ function tagAt(words){
 
 /* Turkish requests are turned into the English words above first. "x gibi" and "x olmasın" come after their noun. */
 const TURKISH=[
-  [/\b(yarim saat)\b/g,'half an hour'],[/\b(bir|1) saat(im|lik)?\b/g,'an hour'],[/\b(iki|uc) saat(im|lik)?\b/g,'two hours'],[/\b(\d+) saat(im|lik)?\b/g,'$1 hours'],[/\b(\d+) (dakika|dk)(m|lik)?\b/g,'$1 minutes'],[/\b(butun|tum) (gece|aksam|gun)\b/g,'all night'],
+  [/\byarim saat(im|lik)?\b/g,'half an hour'],[/\b(bir|1) saat(im|lik)?\b/g,'an hour'],[/\b(iki|uc) saat(im|lik)?\b/g,'two hours'],[/\b(\d+) saat(im|lik)?\b/g,'$1 hours'],[/\b(\d+) (dakika|dk)(m|lik)?\b/g,'$1 minutes'],[/\b(butun|tum) (gece|aksam|gun)\b/g,'all night'],
   [/\b(hic )?(oynamadigim|acmadigim|denemedigim)\b/g,'never played'],[/\b(arkadas(lar)?(im)?(la|larla|lar)?|arkadaslarimla|beraber|birlikte)( oyna\w*)?\b/g,'with friends'],[/\b(tek basima|yalniz|tek kisilik)\b/g,'alone'],
   [/\b(cok )?(yorgunum|yorgun|bitkinim|uykum var)\b/g,'tired'],[/\bacik dunya\b/g,'open world'],[/\bhayatta kalma\b/g,'survival'],[/\b(elestirmenlerin (sevdigi|begendigi)|odullu)\b/g,'critically acclaimed'],
   [/\bkorku\w*\b/g,'horror'],[/\bkisa\b/g,'short'],[/\buzun\b/g,'long'],[/\b(hikaye|hikayeli|senaryolu)\b/g,'story'],[/\bstrateji\b/g,'strategy'],[/\b(rahat|sakin|rahatlatici|dinlendirici)\b/g,'chill'],[/\b(kesif|kesfetmeli)\b/g,'exploration'],[/\bzor\b/g,'punishing'],[/\bkolay\b/g,'easy'],[/\brekabetci\b/g,'competitive'],[/\bortacag\b/g,'medieval'],
-  [/\bzombili?\b/g,'zombies'],[/\buzay\b/g,'space'],[/\byaris\b/g,'racing'],[/\b(araba|arabali)\b/g,'driving'],[/\bbulmaca\b/g,'puzzle'],[/\bkomik\b/g,'funny'],[/\bkorsan(li)?\b/g,'pirates'],[/\bnisanci\b/g,'shooter'],[/\bsavas\b/g,'war'],[/\bgizlilik\b/g,'stealth'],[/\biyi puanli\b/g,'highly rated'],
+  [/\bzombi(li)?\b/g,'zombies'],[/\buzay\b/g,'space'],[/\byaris\b/g,'racing'],[/\b(araba|arabali)\b/g,'driving'],[/\bbulmaca\b/g,'puzzle'],[/\bkomik\b/g,'funny'],[/\bkorsan(li)?\b/g,'pirates'],[/\bnisanci\b/g,'shooter'],[/\bsavas\b/g,'war'],[/\bgizlilik\b/g,'stealth'],[/\biyi puanli\b/g,'highly rated'],
   [/\b(oyun(u|lar|lari)?|bir ?sey(ler)?|istiyorum|isterim|olsun|bana|ama|ve|icin|bu|bir|aksam|gece|gun|cok|biraz|var|oynamak|oynayalim|oneri|oner|ver)\b/g,'something'],
 ];
 function english(s){
-  if(!/\b(gibi|olmasin|istemiyorum|haric|oyun\w*|istiyorum|saat\w*|dakika\w*|korku\w*|kisa|uzun|hikaye\w*|strateji|sakin|rahat|yorgun\w*|arkadas\w*|oynamadigim|yalniz|tek basima|bir ?sey\w*|olsun|uzay|komik|korsan\w*|savas|yaris|zombili?|ortacag|bulmaca|nisanci)\b/.test(s))return s;
-  s=s.replace(/(^|, ?)([^,]+?) (gibi|tarzi|benzeri)\b/g,'$1like $2,').replace(/(\S+) (olmasin|istemiyorum|haric)\b/g,', no $1,');
+  if(!/\b(gibi|olmasin|istemiyorum|haric|oyun\w*|istiyorum|saat\w*|dakika\w*|korku\w*|kisa|uzun|hikaye\w*|strateji|sakin|rahat|yorgun\w*|arkadas\w*|oynamadigim|yalniz|tek basima|bir ?sey\w*|olsun|uzay|komik|korsan\w*|savas|yaris|zombi(li)?|ortacag|bulmaca|nisanci|tarzi|benzeri|acik dunya|hayatta kalma|gizlilik|rekabetci|kesif|butun gece|yarim saat|iyi puanli|odullu|kolay|beraber|birlikte|cok oyunculu)\b/.test(s))return s;
+  s=s.replace(/([^,]+?) (gibi|tarzi|benzeri)\b/g,(all,c)=>{const w=c.trim().split(' ');for(let i=0;i<w.length;i++)if(gameAt(w.slice(i))?.used===w.length-i)return ` ${w.slice(0,i).join(' ')}, like ${w.slice(i).join(' ')},`;return all});
+  s=s.replace(/((acik dunya|hayatta kalma|cok oyunculu|\S+)( ve \S+)?)( oyun\w*| bir ?sey\w*| bir sey)? (olmasin|olmayan|istemiyorum|sevmiyorum|haric|degil)\b/g,(_,n)=>`, no ${n.replace(' ve ',' or ')},`).replace(/(\d),(\d) saat/g,'$1.$2 saat');
   for(const [re,to] of TURKISH)s=s.replace(re,to);return s.replace(/(something ?)+/g,'something ').replace(/^[ ,]+/,'').replace(/ ,/g,',').replace(/\s+/g,' ').trim();
 }
 
@@ -112,7 +113,7 @@ export function parse(text){
     const lead=tagAt(s.split(' ')),longer=m=>lead?.tag&&lead.used>1&&lead.used>m[0].trim().split(' ').length;
     if(!not)for(const [re,fn] of PHRASES){m=s.match(re);if(m&&m[0]&&!longer(m)){Object.assign(set,fn(m,set));s=s.slice(m[0].length).trim();done=true;break}}
     if(done)continue;
-    if((m=s.match(/^(not|no|without|nothing|anything but|except|non|isn't|isnt|avoid|hate|don't|dont|do not|never|(sick|tired|bored) of) /))){not=true;used=false;s=s.slice(m[0].length);continue}
+    if((m=s.match(/^(not|no|without|nothing|anything but|except|non|isn't|isnt|avoid|hate|(don't|dont|do not)(?! (know|mind|care(?! about)))|never(?! (get|done|mind))|(sick|tired|bored) of) /))){not=true;used=false;s=s.slice(m[0].length);continue}
     if(not&&(m=s.match(/^(multi ?player|co ?op|friends|pvp|online)\b/))){set.company='solo';used=true;s=s.slice(m[0].length).trim();continue}
     for(const [re,mood] of MOOD_WORDS){m=s.match(re);if(!m||longer(m))continue;used=true;if(!not&&!set.mood)set.mood=mood;else if(set.mood!==mood||not)term({type:'mood',id:mood});s=s.slice(m[0].length).trim();done=true;break}
     if(done)continue;
