@@ -20,7 +20,8 @@ class Entries(unittest.TestCase):
         self.assertEqual(u.entry({'igdb': [8.5, 0, 0, 12]}, {'med': 1200, 'avg': 9000, 'pos': 90, 'neg': 9}), [20, 0, 0, 8.5])
 
     def test_a_median_is_only_a_length_when_people_stay_to_the_end(self):
-        self.assertTrue(u.settled({'med': 132, 'avg': 230, 'tags': ['Walking Simulator', 'Story Rich', 'Open World']}))
+        self.assertTrue(u.settled({'med': 132, 'avg': 230, 'tags': ['Adventure', 'Story Rich', 'Walking Simulator', 'Mystery', 'Singleplayer', 'Open World']}))
+        self.assertFalse(u.settled({'med': 660, 'avg': 1800, 'tags': ['Story Rich', 'Open World', 'Walking Simulator']}))
         self.assertTrue(u.settled({'med': 240, 'avg': 1340, 'tags': ['Puzzle-Platformer', 'Atmospheric']}))
         self.assertTrue(u.settled({'med': 470, 'avg': 750, 'tags': ['FPS', 'Gore', 'Action']}))
         self.assertFalse(u.settled({'med': 222, 'avg': 444, 'tags': ['Choices Matter', 'Story Rich']}))
@@ -111,6 +112,41 @@ class Rotation(unittest.TestCase):
         self.assertIsNone(cache['3']['spy'])
         self.assertEqual((cache['2']['spy']['med'], cache['2']['spy']['tags'], cache['2']['spy']['genre']), (498, ['B'], 'G'))
         self.assertEqual([r['rating'] for r in rows], [90.0, 90.0, 90.0])
+
+
+class BadDays(unittest.TestCase):
+    """A run where a source is down or answers nonsense must end soon and leave the data alone."""
+    OLD = {'pos': 900, 'neg': 9, 'med': 500, 'avg': 800, 'tags': ['A'], 'genre': 'G', 'at': '2026-01-01'}
+
+    def test_zeros_do_not_replace_real_numbers(self):
+        for answer in ({'appid': 1, 'positive': 0, 'negative': 0, 'median_forever': 0}, [], None, {'appid': 2, 'positive': 5}, 'x'):
+            e = {'spy': dict(self.OLD)}
+            with mock.patch.object(lib, 'fetch_json', lambda url, tries=4: answer), mock.patch.object(lib.time, 'sleep'):
+                self.assertFalse(lib.ask_steamspy(e, 1))
+            self.assertEqual(e['spy'], self.OLD)
+
+    def test_an_outage_stops_the_rotation_and_the_prices_early(self):
+        slept, down = [], lib.urllib.error.HTTPError('u', 503, 'down', {}, None)
+        rows = [{'appid': a, 'name': str(a), 'rating': 90.0, 'price': 5.0} for a in range(1, 901)]
+        with mock.patch.object(lib.urllib.request, 'urlopen', side_effect=down), mock.patch.object(lib.time, 'sleep', slept.append), mock.patch.object(lib, 'save_cache'), mock.patch('builtins.print'):
+            lib.rotate({}, rows, 40)
+            lib.refresh_prices(rows, 'tr')
+        self.assertLess(sum(slept), 240)
+        self.assertEqual({r['price'] for r in rows}, {5.0})
+
+    def test_odd_answers_do_not_crash(self):
+        rows = [{'appid': a, 'price': 5.0} for a in (1, 2, 3)]
+        for answer in ({'response': {'store_items': None}}, [], {'response': None}, 'x', {}):
+            with mock.patch.object(lib, 'fetch_json', lambda url, tries=4: answer), mock.patch.object(lib.time, 'sleep'), mock.patch('builtins.print'):
+                lib.refresh_prices(rows, 'tr')
+        with mock.patch.object(u, 'fetch', lambda *a, **k: {}):
+            self.assertIsNone(u.howlongtobeat_ids(['1']))
+
+    def test_a_failed_lookup_of_a_new_game_is_tried_again(self):
+        cache = {}
+        with mock.patch.object(lib.urllib.request, 'urlopen', side_effect=OSError('down')), mock.patch.object(lib.time, 'sleep'), mock.patch.object(lib, 'save_cache'), mock.patch('builtins.print'):
+            lib.fill_cache(cache, [1, 2, 3, 4, 5])
+        self.assertFalse(any(cache.values()))
 
 
 class Prices(unittest.TestCase):

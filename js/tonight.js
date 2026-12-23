@@ -31,7 +31,7 @@ const select=(key,options,label='')=>`<select data-key="${key}" id="f-${key}" ${
 
 export const node=document.createElement('section');node.className='plan';node.setAttribute('aria-label','What do you feel like?');
 node.innerHTML=`
-  <form class="ask" id="askForm"><label class="visually-hidden" for="ask">Say what you feel like playing</label><input id="ask" type="text" autocomplete="off" enterkeyhint="search" placeholder="Say it: short co-op horror, never played"><button class="btn" type="submit">Find</button></form>
+  <form class="ask" id="askForm"><label class="visually-hidden" for="ask">Say what you feel like playing</label><input id="ask" type="text" autocomplete="off" enterkeyhint="search" placeholder="Say it: short horror, never played"><button class="btn" type="submit">Find</button></form>
   <p class="ask-note" id="askNote" role="status" hidden></p>
   <p class="sentence" id="sentence">${SENTENCE.map((part,i)=>{
     if(!BLANKS[part])return SENTENCE[i-1] in BLANKS?part.replace(/^[.,]+/,''):part;

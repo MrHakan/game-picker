@@ -22,6 +22,7 @@ Writes critics.js (scores and art paths, loaded with the page) and about.json (d
 and screenshots, loaded when they are first needed).
 """
 import argparse
+import http.client
 import json
 import os
 import re
@@ -81,8 +82,9 @@ def fetch(url, data=None, tries=9):
         except urllib.error.HTTPError as e:
             if e.code not in (429, 500, 502, 503, 504):
                 return None
-            time.sleep(min(90, max(int(e.headers.get('Retry-After') or 0), 6 * (n + 1))))
-        except (OSError, ValueError):
+            after = (e.headers or {}).get('Retry-After') or ''
+            time.sleep(min(90, max(int(after if after.isdigit() else 0), 6 * (n + 1))))
+        except (OSError, ValueError, http.client.HTTPException):
             time.sleep(5 * (n + 1))
     return None
 

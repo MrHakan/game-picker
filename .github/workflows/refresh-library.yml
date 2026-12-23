@@ -38,8 +38,10 @@ jobs:
             python3 tools/update_library.py --public --fetch --rotate 40
           fi
       - name: Critic reviews and art for new games
+        continue-on-error: true   # playtimes are worth saving without it
         run: python3 tools/update_critics.py
       - name: How long games take
+        continue-on-error: true   # playtimes are worth saving without it
         env:
           IGDB_CLIENT_ID: ${{ secrets.IGDB_CLIENT_ID }}
           IGDB_CLIENT_SECRET: ${{ secrets.IGDB_CLIENT_SECRET }}

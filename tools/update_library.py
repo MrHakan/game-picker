@@ -49,6 +49,7 @@ import argparse
 import email
 import email.policy
 import html
+import http.client
 import json
 import math
 import os
@@ -218,7 +219,7 @@ def rows_from_steam_api(key, steamid, prev, prev_profile):
     if kept:
         print(f'{len(kept)} games are in library.js but not in the Steam response; kept as they were.')
 
-    profile = {k: v for k, v in prev_profile.items() if k not in ('updated', 'source')}
+    profile = {k: v for k, v in prev_profile.items() if k not in ('updated', 'source', 'recent')}
     profile['steamid'] = steamid
     level = (((fetch_json(f'{api}/IPlayerService/GetSteamLevel/v1/?key={key}&steamid={steamid}', tries=2)
                or {}).get('response')) or {}).get('player_level')
@@ -251,8 +252,8 @@ def read_public_profile(steamid, tries=5):
             why, after = f'HTTP {e.code}', (e.headers or {}).get('Retry-After') or ''
             if after.isdigit():
                 wait = min(120, max(wait, int(after)))
-        except OSError as e:
-            why = str(e)
+        except (OSError, http.client.HTTPException) as e:
+            why = repr(e)
     print(f'::warning::The public Steam profile could not be read ({why}), so playtimes stay as they were.')
     return ''
 
@@ -277,7 +278,7 @@ def rows_from_public_profile(steamid, prev, prev_profile):
         print(f'{seen} games played in the last two weeks')
         if 'mostPlayedGames' not in page:
             print('None are listed. If that is wrong, set Game details to public in the Steam privacy settings.')
-    return rows, {k: v for k, v in prev_profile.items() if k not in ('updated', 'source')}
+    return rows, dict(prev_profile)
 
 
 def complete_new_games(rows, cache, country):
@@ -357,42 +358,55 @@ def fetch_json(url, tries=4):
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.loads(r.read().decode('utf-8', 'replace'))
         except urllib.error.HTTPError as e:
-            if e.code in (429, 403, 502, 503):
-                time.sleep(30 * (i + 1))
-                continue
-            return None
+            if e.code not in (429, 403, 502, 503):
+                return None
+            wait = 30 * (i + 1)
         except Exception:
-            time.sleep(5 * (i + 1))
+            wait = 5 * (i + 1)
+        if i < tries - 1:
+            time.sleep(wait)
     return None
 
 
 def url_ok(url):
+    """Whether the file is there. None when nobody answered, which is not the same as no."""
     try:
         req = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'game-picker-library-refresh'})
         with urllib.request.urlopen(req, timeout=20) as r:
             return r.status == 200
+    except urllib.error.HTTPError as e:
+        return None if e.code == 429 or e.code >= 500 else False
     except Exception:
-        return False
+        return None
 
 
 def fill_cache(cache, appids):
     todo = [a for a in appids if not {'spy', 'store', 'img'} <= set(cache.get(str(a), {}))]
     print(f'Fetching Steam metadata for {len(todo)} games…')
+    misses = 0
     for n, appid in enumerate(todo, 1):
         e = cache.setdefault(str(appid), {})
         if 'img' not in e:
-            e['img'] = {'header': url_ok(f'{CDN}{appid}/header.jpg'), 'lib': url_ok(f'{CDN}{appid}/library_600x900.jpg')}
+            img = {'header': url_ok(f'{CDN}{appid}/header.jpg'), 'lib': url_ok(f'{CDN}{appid}/library_600x900.jpg')}
+            if None not in img.values():  # no answer: ask again tomorrow
+                e['img'] = img
         if 'spy' not in e:
             ask_steamspy(e, appid)
         if 'store' not in e:
-            flt = 'genres,categories' if e['img']['header'] else 'basic,genres,categories'
+            header = (e.get('img') or {}).get('header')
+            flt = 'genres,categories' if header else 'basic,genres,categories'
             d = fetch_json(f'https://store.steampowered.com/api/appdetails?appids={appid}&filters={flt}&l=english')
-            data = ((d or {}).get(str(appid)) or {}).get('data') or {}
-            data = data if isinstance(data, dict) else {}
-            e['store'] = {'genres': [g['description'] for g in data.get('genres', [])],
-                          'cats': sorted({c['id'] for c in data.get('categories', [])})} if d else None
-            if not e['img']['header']:
-                e['header'] = data.get('header_image')
+            answer = d.get(str(appid)) if isinstance(d, dict) else None
+            misses = 0 if isinstance(answer, dict) else misses + 1
+            if isinstance(answer, dict):
+                data = answer.get('data') if isinstance(answer.get('data'), dict) else {}
+                e['store'] = {'genres': [g['description'] for g in data.get('genres', [])],
+                              'cats': sorted({c['id'] for c in data.get('categories', [])})}
+                if not header:
+                    e['header'] = data.get('header_image')
+            elif misses == 3:
+                print('The Steam store does not answer; the rest is for the next run.')
+                break
             time.sleep(1.6)
         if n % 20 == 0:
             save_cache(cache)
@@ -404,23 +418,29 @@ def ask_steamspy(e, appid):
     """Tags, review counts and playtimes (minutes). A failed request leaves what was there."""
     d = fetch_json(f'https://steamspy.com/api.php?request=appdetails&appid={appid}', tries=2)
     time.sleep(1.05)
-    if not d or d.get('appid') != appid:
+    if not isinstance(d, dict) or d.get('appid') != appid:
         return False
     old = e.get('spy') or {}
+    if not d.get('positive') and old.get('pos'):  # SteamSpy sometimes answers with zeros: reviews do not disappear
+        return False
     tags = list(d['tags'])[:20] if isinstance(d.get('tags'), dict) else []
     e['spy'] = {'genre': d.get('genre') or old.get('genre', ''), 'tags': old.get('tags') or tags, 'pos': d.get('positive') or 0,
-                'neg': d.get('negative') or 0, 'med': d.get('median_forever') or 0, 'avg': d.get('average_forever') or 0,
+                'neg': d.get('negative') or 0, 'med': d.get('median_forever') or old.get('med', 0), 'avg': d.get('average_forever') or old.get('avg', 0),
                 'at': date.today().isoformat()}
     return True
 
 
 def refresh_prices(rows, country):
     """The normal store price of every game. Sale prices are left out: they would be wrong again within days."""
-    prices, ids = {}, [r['appid'] for r in rows]
+    prices, ids, misses = {}, [r['appid'] for r in rows], 0
     for i in range(0, len(ids), 50):
         q = {'ids': [{'appid': a} for a in ids[i:i + 50]], 'context': {'language': 'english', 'country_code': country.upper(), 'steam_realm': 1}, 'data_request': {}}
         d = fetch_json('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=' + urllib.parse.quote(json.dumps(q)), tries=2)
-        for item in ((d or {}).get('response') or {}).get('store_items', []):
+        items = ((d if isinstance(d, dict) else {}).get('response') or {}).get('store_items') or []
+        misses = 0 if items else misses + 1
+        if misses == 2:
+            break
+        for item in items:
             offer = item.get('best_purchase_option') or {}
             cents = offer.get('original_price_in_cents') or offer.get('final_price_in_cents')
             if item.get('is_free'):
@@ -428,7 +448,7 @@ def refresh_prices(rows, country):
             elif cents:
                 prices[item.get('appid')] = int(cents) / 100
         time.sleep(.5)
-    if len(prices) < len(ids) / 2:  # a mix of old and new prices would add up to nonsense
+    if misses or len(prices) < len(ids) / 2:  # a mix of old and new prices would add up to nonsense
         print('Steam did not answer for most prices; they stay as they were.')
         return
     for r in rows:
@@ -439,13 +459,19 @@ def refresh_prices(rows, country):
 def rotate(cache, rows, count):
     """Ask SteamSpy again about the games not looked at for longest."""
     turn = sorted((r for r in rows if not r.get('new')), key=lambda r: ((cache.get(str(r['appid'])) or {}).get('spy') or {}).get('at') or '')[:count]
-    done = 0
+    done = misses = 0
     for r in turn:
         e = cache.setdefault(str(r['appid']), {})
         if ask_steamspy(e, r['appid']):
             done += 1
             if r['rating'] is None:  # SteamDB's own ratings stay: other counts differ by up to 20 points
                 r['rating'] = steamdb_rating(e['spy']['pos'], e['spy']['neg'])
+            misses = 0
+        else:
+            misses += 1
+            if misses == 3:  # each failure costs half a minute and the job has a time limit
+                print('::warning::SteamSpy does not answer; the rest is for the next run.')
+                break
     print(f'Refreshed typical playtimes of {done} of {len(turn)} games')
     save_cache(cache)
 
@@ -623,7 +649,11 @@ def build(page_path, fetch, steam_key=None, steamid=None, country='tr', public=F
     if old_text.endswith(body) and same_profile:
         print(f'Library unchanged ({len(out)} games); library.js left as it is.')
         return
-    profile.update(updated=date.today().isoformat(), source=source)
+    if public:  # the library itself is still the last full snapshot
+        profile['recent'] = date.today().isoformat()
+        source = profile.get('source', source)
+    else:
+        profile.update(updated=date.today().isoformat(), source=source)
     with open(OUT, 'w', encoding='utf-8') as f:
         f.write(f'/* Generated by tools/update_library.py from the {source}. Do not edit by hand. */\n')
         f.write('window.PROFILE=' + json.dumps(profile, ensure_ascii=False) + ';\n')

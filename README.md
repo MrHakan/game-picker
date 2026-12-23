@@ -13,7 +13,7 @@ There is no backend and no Steam login. Everything it learns stays in the browse
 
 ## Choosing
 
-Start by saying what you feel like. Type it ("short co-op horror, never played", "something like
+Start by saying what you feel like. Type it ("short horror, never played", "something like
 Hollow Knight", "critically acclaimed strategy", "a story I can finish in one evening", or Turkish: "kısa korku oyunu", "10 saatte biten bir oyun") or tap the words in the sentence. The wall of
 covers follows along. Then press **Just pick one**, or make it a game:
 

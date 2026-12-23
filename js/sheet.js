@@ -43,7 +43,7 @@ function howLong(g){
   if(!l?.hours)return `<section class="g-length"><h3>How long?</h3><p>${end?'No one has timed this one.':'It has no end.'} ${end?link+'.':''}</p></section>`;
   const rows=l.finish?[['Story',l.story],['With extras',l.normal],['Everything',l.all]].filter(r=>r[1]):[['Typical player',l.typical]],max=Math.max(g.hours,...rows.map(r=>r[1])),bar=([n,h],mine)=>`<li class="${mine?'mine':''}"><span>${n}</span><i><b style="width:${Math.max(1,h/max*100)}%"></b></i><strong>${h?core.lengthText(h):'0 h'}</strong></li>`;
   return `<section class="g-length"><h3>${!end?'No end in sight':l.finish?`${core.lengthText(l.hours)} to the credits`:l.sure?`About ${core.lengthText(l.hours)}`:`${core.lengthText(l.hours)} is typical`}</h3><ul class="outlets">${rows.map(r=>bar(r)).join('')}${bar(['You',g.hours],true)}</ul>
-    <p class="src">${l.finish?'Times from IGDB’s players.':l.sure?'What the median owner has on the clock (SteamSpy), which for a game like this is close to its length.':'What the median owner has on the clock (SteamSpy). Many people leave a game like this early, so expect it to be longer.'}${end?` ${link}.`:''}</p></section>`;
+    <p class="src">${l.finish?'Times from IGDB’s players.':l.sure?'What the median owner has on the clock (SteamSpy), which for a game like this is usually close to its length.':'What the median owner has on the clock (SteamSpy). Many people leave a game like this early, so expect it to be longer.'}${end?` ${link}.`:''}</p></section>`;
 }
 const render=()=>keepFocus(box,draw);
 function draw(){

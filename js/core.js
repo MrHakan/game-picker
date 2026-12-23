@@ -106,16 +106,22 @@ export function lengthOf(g){
   return {typical,hltb,story,normal,all,finish:!!finish,hours:finish||typical,sure:finish||(settled?typical:0)};
 }
 export const TIMED=Object.values(LENGTHS).some(l=>l[3]||l[4]); // whether real times to finish have been loaded
-const ENDLESS=['MMORPG','Massively Multiplayer','Battle Royale','MOBA','e-sports'];
-export const noEnd=g=>info(g).mpOnly||ENDLESS.some(t=>info(g).steam.has(t));
+const ENDLESS=['Massively Multiplayer','Battle Royale','MOBA','e-sports'];
+/* Nothing to finish: online worlds and matches. A co-op story has an end even though nobody plays it alone. */
+export function noEnd(g){
+  const tags=[...info(g).steam],near=(t,n=99)=>{const i=tags.indexOf(t);return i>=0&&i<n},online=info(g).mpOnly;
+  if(near('MMORPG'))return true;
+  if(lengthOf(g)?.finish||near('Story Rich',online?9:99)||near('Co-op Campaign',9)||near('Escape Room')||near('Turn-Based Strategy',9)&&near('Singleplayer',9))return false;
+  return online||!near('Singleplayer',8)&&ENDLESS.some(t=>near(t));
+}
 export const lengthText=h=>h<1?`${Math.max(5,Math.round(h*12)*5)} min`:h<10?`${+h.toFixed(1)} h`:`${Math.round(h)} h`;
 const LENGTH={evening:4.5,weekend:12,weeks:25};
 /* A game without an end never fits an upper limit, whatever its players have on the clock. */
 export function lengthFits(g,want){
   const l=lengthOf(g);if(want==='any')return true;if(want==='long')return noEnd(g)||(l?.hours||0)>=25;return !!l?.sure&&l.sure<=LENGTH[want]&&!noEnd(g);
 }
-/* Played for most of its usual length, or a little past it, and never called finished. */
-export const nearlyDone=g=>{const h=lengthOf(g)?.sure||0;return h>=3&&!noEnd(g)&&g.hours>=h*.6&&g.hours<h*1.25&&!['finished','dropped'].includes(statusOf(g))};
+/* Played for nearly its usual length, or a little past it, and never called finished. */
+export const nearlyDone=g=>{const h=lengthOf(g)?.sure||0;return h>=3&&!noEnd(g)&&g.hours>=h*.75&&g.hours<h*1.3&&!['finished','dropped'].includes(statusOf(g))};
 
 /* ---------- Similarity: games described by their Steam tags, rare tags counting most ---------- */
 const vectors=new Map(),df=new Map();

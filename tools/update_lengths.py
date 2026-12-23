@@ -19,6 +19,7 @@ HowLongToBeat is not read: its robots.txt forbids collecting its data by any aut
 The site links to a game's page there instead, using the IDs that Wikidata lists (CC0).
 """
 import argparse
+import http.client
 import json
 import os
 import re
@@ -42,7 +43,7 @@ Turn-Based Tactics,Turn-Based Combat,Tower Defense,Auto Battler,Card Game,Deckbu
 Colony Sim,Simulation,Farming Sim,Life Sim,Space Sim,Automobile Sim,Racing,Sports,Fighting,2D Fighter,3D Fighter,Rogue-like,Rogue-lite,Action Roguelike,Roguelike Deckbuilder,
 Metroidvania,Souls-like,Immersive Sim,Incremental,Idler,Clicker,Arena Shooter,Score Attack,Bullet Hell,Arcade,Rhythm,Party Game,Party,Trivia,Social Deduction,Battle Royale,MOBA,Hero Shooter,Massively Multiplayer,Automation'''.replace('\n', '').split(','))
 VERSUS = {'Team-Based', 'PvP', 'Competitive', 'e-sports'}
-SHORT = {'Short', 'Walking Simulator', 'Interactive Fiction', 'Puzzle-Platformer', 'Hidden Object'}  # people finish these, or they end soon
+SHORT = {'Short', 'Walking Simulator', 'Puzzle-Platformer', 'Hidden Object'}  # people finish these, or they end soon
 
 
 def fetch(url, data=None, headers=None, tries=5):
@@ -55,8 +56,9 @@ def fetch(url, data=None, headers=None, tries=5):
             if e.code not in (429, 500, 502, 503, 504):
                 print(f'{urllib.parse.urlsplit(url).netloc} answered {e.code}')
                 return None
-            time.sleep(min(60, max(int(e.headers.get('Retry-After') or 0), 3 * (n + 1))))
-        except (OSError, ValueError):
+            after = (e.headers or {}).get('Retry-After') or ''
+            time.sleep(min(60, max(int(after if after.isdigit() else 0), 3 * (n + 1))))
+        except (OSError, ValueError, http.client.HTTPException):
             time.sleep(3 * (n + 1))
     return None
 
@@ -70,7 +72,7 @@ def igdb(ids, client_id, secret):
     """{appid: [story, normal, everything, how many players reported]} in hours, or None when IGDB did not answer."""
     token = fetch('https://id.twitch.tv/oauth2/token', urllib.parse.urlencode(
         {'client_id': client_id, 'client_secret': secret, 'grant_type': 'client_credentials'}).encode())
-    if not token or 'access_token' not in token:
+    if not isinstance(token, dict) or 'access_token' not in token:
         print('IGDB did not accept the key; keeping the times already known.')
         return None
 
@@ -79,7 +81,7 @@ def igdb(ids, client_id, secret):
         return fetch('https://api.igdb.com/v4/' + endpoint, body.encode(), {'Client-ID': client_id, 'Authorization': 'Bearer ' + token['access_token']})
 
     games = {}  # IGDB id -> Steam ids: several editions can be one game there
-    for part in chunks(ids, 400):
+    for part in chunks(ids, 200):  # a game can have several rows there, and 500 is the most it returns
         rows = ask('external_games', f'fields game,uid; where external_game_source = {STEAM} & uid = ({",".join(chr(34) + i + chr(34) for i in part)}); limit 500;')
         if rows is None:
             return None
@@ -105,9 +107,10 @@ def howlongtobeat_ids(ids):
     for part in chunks(ids, 300):
         q = 'SELECT ?s ?h WHERE { VALUES ?s {%s} ?i wdt:P1733 ?s ; wdt:P2816 ?h }' % ' '.join(f'"{i}"' for i in part)
         d = fetch('https://query.wikidata.org/sparql', urllib.parse.urlencode({'query': q}).encode())
-        if d is None:
+        rows = ((d if isinstance(d, dict) else {}).get('results') or {}).get('bindings')
+        if rows is None:
             return None
-        for b in d['results']['bindings']:
+        for b in rows:
             h = b['h']['value']
             if h.isdigit():
                 out.setdefault(b['s']['value'], h)
@@ -121,14 +124,23 @@ def hours(minutes):
     return round(h, 1) if h < 10 else round(h)
 
 
+# Games whose median passes the rules below although they take far longer than that: Crysis Remastered, Bendy and
+# the Dark Revival, Deponia, Fahrenheit, Singularity, Dark Forces Remaster, Postal 3.
+LONGER = {'Crysis Remastered', 'Bendy and the Dark Revival', 'Deponia', 'Fahrenheit: Indigo Prophecy Remastered', 'Singularity', 'STAR WARS™: Dark Forces Remaster', 'Postal 3'}
+
+
 def settled(spy, name=''):
     """Whether the median playtime says how long the game is, and not how soon people left it."""
     first, tags, med = set(spy.get('tags', [])[:5]), set(spy.get('tags', [])[:8]), spy['med']
-    if re.search(r'Collection|Trilogy|Anthology', name):  # nobody plays all of it
+    if name in LONGER or re.search(r'Collection|Trilogy|Anthology|Definitive Series|\b[IVX]+-[IVX]+\b', name):  # nobody plays all of a collection
         return False
-    if tags & {'Short', 'Walking Simulator'}:
+    if 'Short' in tags:
         return True
-    if first & DEEP or tags & VERSUS or med < 60:
+    if first & DEEP:
+        return False
+    if 'Walking Simulator' in tags:
+        return True
+    if tags & VERSUS or med < 60:
         return False
     # Where the average is far above the median, the people who stayed went much further. A low median
     # is more often a game people dropped than a short one, so those have to be closer together.
