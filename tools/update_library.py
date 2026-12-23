@@ -59,7 +59,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date
+from datetime import date, datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, 'tools', 'steam-meta.json')
@@ -192,6 +192,11 @@ def steamdb_rating(positive, negative):
     return round((score - (score - .5) * 2 ** (-math.log10(total + 1))) * 100, 2)
 
 
+def spy_rating(spy):
+    """The same formula with SteamSpy's counts. None while there are too few reviews to mean anything."""
+    return steamdb_rating(spy.get('pos'), spy.get('neg')) if spy and (spy.get('pos') or 0) + (spy.get('neg') or 0) >= 20 else None
+
+
 def rows_from_steam_api(key, steamid, prev, prev_profile):
     """Owned games and playtime from the Steam Web API, in the same shape parse_games returns."""
     api = 'https://api.steampowered.com'
@@ -230,7 +235,7 @@ def rows_from_steam_api(key, steamid, prev, prev_profile):
     if players[0].get('personaname'):
         profile['name'] = players[0]['personaname']
     if players[0].get('timecreated'):
-        profile['years'] = round((time.time() - players[0]['timecreated']) / (365.25 * 86400), 1)
+        profile['since'] = date.fromtimestamp(players[0]['timecreated']).isoformat()
     return rows, profile
 
 
@@ -270,23 +275,29 @@ def rows_from_public_profile(steamid, prev, prev_profile):
         if not (link and total and name):
             continue
         appid, minutes, seen = int(link[1]), round(float(total[1].replace(',', '')) * 60), seen + 1
+        title = html.unescape(name[1]).strip()
+        if title and appid in by_id and by_id[appid]['name'] == f'App {appid}':
+            by_id[appid]['name'] = title
         if appid not in by_id:
-            rows.append({'appid': appid, 'name': html.unescape(name[1]).strip(), 'minutes': minutes, 'rating': None, 'price': None, 'capHash': None, 'new': True})
+            rows.append({'appid': appid, 'name': title or f'App {appid}', 'minutes': minutes, 'rating': None, 'price': None, 'capHash': None, 'new': True})
         elif minutes > by_id[appid]['minutes']:
             by_id[appid]['minutes'] = minutes
     if page:
         print(f'{seen} games played in the last two weeks')
         if 'mostPlayedGames' not in page:
             print('None are listed. If that is wrong, set Game details to public in the Steam privacy settings.')
-    return rows, dict(prev_profile)
+    profile = dict(prev_profile)
+    if page:
+        profile['read'] = True
+        since = re.search(r'<memberSince>([A-Z][a-z]+ \d+, \d{4})<', page)
+        if since:
+            profile['since'] = datetime.strptime(since[1], '%B %d, %Y').date().isoformat()
+    return rows, profile
 
 
 def complete_new_games(rows, cache, country):
-    """Rating, price and capsule art path for games the library has not seen before."""
-    for r in [r for r in rows if r.get('new')]:
-        spy = (cache.get(str(r['appid'])) or {}).get('spy') or {}
-        if r['rating'] is None and 'pos' in spy:
-            r['rating'] = steamdb_rating(spy['pos'], spy['neg'])
+    """Price and capsule art path for games the library has not seen before."""
+    for r in [r for r in rows if r.get('fresh')]:
         d = fetch_json(f"https://store.steampowered.com/api/appdetails?appids={r['appid']}"
                        f'&filters=basic,price_overview&cc={country}&l=english')
         data = ((d or {}).get(str(r['appid'])) or {}).get('data')
@@ -300,6 +311,18 @@ def complete_new_games(rows, cache, country):
             if m:
                 r['capHash'] = m.group(1)
         time.sleep(1.6)
+
+
+def rate(rows, cache):
+    """Ratings for the games SteamDB's page did not have, from SteamSpy's counts, and kept up to date ('rs').
+    SteamDB's own ratings stay as they are: other counts differ by up to 20 points."""
+    for r in rows:
+        e = cache.get(str(r['appid'])) or {}
+        if r['rating'] is None or e.get('rs'):
+            r['rating'] = spy_rating(e.get('spy'))
+            e.pop('rs', None)
+            if r['rating'] is not None:
+                e['rs'] = 1
 
 
 def load_previous():
@@ -380,6 +403,28 @@ def url_ok(url):
         return None
 
 
+def settle_new_games(cache, rows):
+    """A game is looked up again every day until all sources know it, or for a month: a release takes a while to
+    get a store page, art, tags and reviews. The mark ('since') lives in the cache, because after the first run
+    the game is in library.js like any other."""
+    today = date.today()
+    for r in rows:
+        if r.get('new'):
+            cache.setdefault(str(r['appid']), {}).setdefault('since', today.isoformat())
+        e = cache.get(str(r['appid'])) or {}
+        r['fresh'] = 'since' in e
+        if not r['fresh']:
+            continue
+        spy = e.get('spy') or {}
+        whole = {'store': bool((e.get('store') or {}).get('genres')), 'img': all((e.get('img') or {'none': 0}).values()), 'spy': bool(spy.get('tags'))}
+        if (all(whole.values()) and spy_rating(spy) is not None) or (today - date.fromisoformat(e['since'])).days > 30:
+            del e['since']  # this run still treats it as new, the next one does not
+            continue
+        for k in ('store', 'img'):
+            if not whole[k]:
+                e.pop(k, None)
+
+
 def fill_cache(cache, appids):
     todo = [a for a in appids if not {'spy', 'store', 'img'} <= set(cache.get(str(a), {}))]
     print(f'Fetching Steam metadata for {len(todo)} games…')
@@ -421,8 +466,8 @@ def ask_steamspy(e, appid):
     if not isinstance(d, dict) or d.get('appid') != appid:
         return False
     old = e.get('spy') or {}
-    if not d.get('positive') and old.get('pos'):  # SteamSpy sometimes answers with zeros: reviews do not disappear
-        return False
+    if not d.get('positive') and not d.get('negative'):  # some answers are all zeros: reviews do not disappear
+        d = {**d, 'positive': old.get('pos'), 'negative': old.get('neg')}
     tags = list(d['tags'])[:20] if isinstance(d.get('tags'), dict) else []
     e['spy'] = {'genre': d.get('genre') or old.get('genre', ''), 'tags': old.get('tags') or tags, 'pos': d.get('positive') or 0,
                 'neg': d.get('negative') or 0, 'med': d.get('median_forever') or old.get('med', 0), 'avg': d.get('average_forever') or old.get('avg', 0),
@@ -458,14 +503,12 @@ def refresh_prices(rows, country):
 
 def rotate(cache, rows, count):
     """Ask SteamSpy again about the games not looked at for longest."""
-    turn = sorted((r for r in rows if not r.get('new')), key=lambda r: ((cache.get(str(r['appid'])) or {}).get('spy') or {}).get('at') or '')[:count]
+    turn = sorted((r for r in rows if not r.get('new')), key=lambda r: '' if r.get('fresh') else ((cache.get(str(r['appid'])) or {}).get('spy') or {}).get('at') or '')[:count]
     done = misses = 0
     for r in turn:
         e = cache.setdefault(str(r['appid']), {})
         if ask_steamspy(e, r['appid']):
             done += 1
-            if r['rating'] is None:  # SteamDB's own ratings stay: other counts differ by up to 20 points
-                r['rating'] = steamdb_rating(e['spy']['pos'], e['spy']['neg'])
             misses = 0
         else:
             misses += 1
@@ -572,13 +615,23 @@ def build(page_path, fetch, steam_key=None, steamid=None, country='tr', public=F
             sys.exit('No games found. Save the calculator page after the games table has loaded.')
         profile = parse_profile(page)
         source = 'SteamDB calculator'
+    live = steam_key or public
+    if live:
+        settle_new_games(cache, rows)
     if fetch:
         fill_cache(cache, [r['appid'] for r in rows])
-    if steam_key or public:
+    if live:
         complete_new_games(rows, cache, country)
         refresh_prices(rows, country)
     if turn:
         rotate(cache, rows, turn)
+    if live:
+        rate(rows, cache)
+        save_cache(cache)
+    else:
+        for r in rows:
+            if r['rating'] is not None:
+                (cache.get(str(r['appid'])) or {}).pop('rs', None)
 
     out, added, moved = [], [], []
     for r in rows:
@@ -590,7 +643,7 @@ def build(page_path, fetch, steam_key=None, steamid=None, country='tr', public=F
         aff = legacy_affinity(old) if old else False
         x = enrich(r, cache.get(str(r['appid'])))
         if old:
-            tier = 'played' if h >= 10 else old.get('tier', 'try')
+            tier = 'played' if h >= 10 else new_tier(r['rating'], h, aff) if r.get('fresh') else old.get('tier', 'try')
             if old.get('tier') != tier:
                 moved.append(f"{r['name']}: {old.get('tier')} -> {tier}")
         else:
@@ -601,6 +654,8 @@ def build(page_path, fetch, steam_key=None, steamid=None, country='tr', public=F
             eligible = False
         g = {'appid': r['appid'], 'name': r['name'], 'hours': h, 'rating': r['rating'], 'tier': tier,
              'score': score_of(r['rating'], h, aff)}
+        if (cache.get(str(r['appid'])) or {}).get('rs'):
+            g['rs'] = 1  # the rating is worked out from SteamSpy's counts
         if r['price'] is not None:
             g['price'] = r['price']
         if aff:
@@ -644,13 +699,14 @@ def build(page_path, fetch, steam_key=None, steamid=None, country='tr', public=F
             'window.GAMES=[\n' + ',\n'.join(json.dumps(g, ensure_ascii=False, separators=(',', ':')) for g in out) + '\n];\n')
     write_tags(cache, [g['appid'] for g in out])
     old_text = open(OUT, encoding='utf-8').read() if os.path.exists(OUT) else ''
-    old_profile = load_previous_profile()
+    old_profile, read = load_previous_profile(), profile.pop('read', False)
     same_profile = all(old_profile.get(k) == v for k, v in profile.items())
     if old_text.endswith(body) and same_profile:
         print(f'Library unchanged ({len(out)} games); library.js left as it is.')
         return
     if public:  # the library itself is still the last full snapshot
-        profile['recent'] = date.today().isoformat()
+        if read:
+            profile['recent'] = date.today().isoformat()
         source = profile.get('source', source)
     else:
         profile.update(updated=date.today().isoformat(), source=source)

@@ -3,6 +3,8 @@
 const root=globalThis;
 export const GAMES=(root.GAMES||[]).map(g=>({...g,rating:g.rating??null,coop:!!g.coop,wheelEligible:g.wheelEligible!==false}));
 export const PROFILE=root.PROFILE||{};
+/* The account's age, from the day it was made: a number in the data would stand still between full refreshes. */
+export const accountYears=()=>PROFILE.since?(Date.now()-new Date(PROFILE.since+'T12:00:00'))/(365.25*864e5):PROFILE.years||0;
 export const STATS=root.STATS||{count:GAMES.length,hours:GAMES.reduce((a,g)=>a+g.hours,0),unplayed:GAMES.filter(g=>!g.hours).length};
 const TAGS=root.TAGS||{names:[],by:{}},CRITICS=root.CRITICS||{outlets:[],by:{}},ART=root.ART||{},LENGTHS=root.LENGTHS||{};
 const BY_ID=new Map(GAMES.map(g=>[g.appid,g]));
@@ -99,29 +101,31 @@ export const outletScore=(g,i)=>CRITICS.by[g.appid]?.s?.find(x=>x[0]===i)||null;
 export const verdict=({c,of,mc,oc})=>{const it=of&&!mc&&!oc?'the original':'it';return c>=90?`Critics adored ${it}`:c>=80?`Critics loved ${it}`:c>=70?`Critics liked ${it}`:c>=60?`Critics were split${it==='it'?'':' on the original'}`:`Critics were not kind${it==='it'?'':' to the original'}`};
 
 /* ---------- How long a game takes. Built by tools/update_lengths.py. ----------
-   hours is what is shown: IGDB's time to finish the story (finish: true) or, without it, the typical playtime from SteamSpy.
-   sure is what the filters use: hours, or 0 where the typical playtime mostly says how soon people gave up. */
+   hours is what is shown: IGDB's time to finish (finish: true) or, without it, the typical playtime from SteamSpy.
+   sure is what an upper limit goes by: hours, or 0 where the typical playtime mostly says how soon people gave up. */
 export function lengthOf(g){
-  const l=LENGTHS[g.appid];if(!l)return null;const [typical=0,settled=0,hltb=0,story=0,normal=0,all=0]=l,finish=story||normal;
-  return {typical,hltb,story,normal,all,finish:!!finish,hours:finish||typical,sure:finish||(settled?typical:0)};
+  const l=LENGTHS[g.appid];if(!l)return null;const [typical=0,settled=0,hltb=0,story=0,normal=0,all=0]=l,end=!noEnd(g),finish=end&&(story||normal)||0;
+  return {typical,hltb,story,normal,all,finish:!!finish,hours:finish||typical,sure:end?finish||(settled?typical:0):0};
 }
-export const TIMED=Object.values(LENGTHS).some(l=>l[3]||l[4]); // whether real times to finish have been loaded
+export const TIMED=Object.values(LENGTHS).some(l=>l[3]||l[4]); // whether times to finish have been loaded
 const ENDLESS=['Massively Multiplayer','Battle Royale','MOBA','e-sports'];
 /* Nothing to finish: online worlds and matches. A co-op story has an end even though nobody plays it alone. */
 export function noEnd(g){
   const tags=[...info(g).steam],near=(t,n=99)=>{const i=tags.indexOf(t);return i>=0&&i<n},online=info(g).mpOnly;
   if(near('MMORPG'))return true;
-  if(lengthOf(g)?.finish||near('Story Rich',online?9:99)||near('Co-op Campaign',9)||near('Escape Room')||near('Turn-Based Strategy',9)&&near('Singleplayer',9))return false;
+  if(near('Story Rich',online?9:99)||near('Co-op Campaign',9)||near('Escape Room')||near('Turn-Based Strategy',9)&&near('Singleplayer',9))return false;
   return online||!near('Singleplayer',8)&&ENDLESS.some(t=>near(t));
 }
-export const lengthText=h=>h<1?`${Math.max(5,Math.round(h*12)*5)} min`:h<10?`${+h.toFixed(1)} h`:`${Math.round(h)} h`;
+export const lengthText=h=>h<.95?`${Math.max(5,Math.round(h*12)*5)} min`:h<10?`${+h.toFixed(1)} h`:`${Math.round(h)} h`;
 const LENGTH={evening:4.5,weekend:12,weeks:25};
 /* A game without an end never fits an upper limit, whatever its players have on the clock. */
 export function lengthFits(g,want){
-  const l=lengthOf(g);if(want==='any')return true;if(want==='long')return noEnd(g)||(l?.hours||0)>=25;return !!l?.sure&&l.sure<=LENGTH[want]&&!noEnd(g);
+  const l=lengthOf(g);if(want==='any')return true;if(want==='long')return noEnd(g)||(l?.hours||0)>=25;return !!l?.sure&&l.sure<=LENGTH[want];
 }
+/* It might fit: nobody knows its length, and the typical player is not past the limit already. */
+export const lengthUnknown=(g,want)=>want in LENGTH&&!noEnd(g)&&!lengthOf(g)?.sure&&(lengthOf(g)?.hours||0)<=LENGTH[want];
 /* Played for nearly its usual length, or a little past it, and never called finished. */
-export const nearlyDone=g=>{const h=lengthOf(g)?.sure||0;return h>=3&&!noEnd(g)&&g.hours>=h*.75&&g.hours<h*1.3&&!['finished','dropped'].includes(statusOf(g))};
+export const nearlyDone=g=>{const h=lengthOf(g)?.sure||0;return h>=3&&g.hours>=h*.8&&g.hours<h*1.3&&!['finished','dropped'].includes(statusOf(g))};
 
 /* ---------- Similarity: games described by their Steam tags, rare tags counting most ---------- */
 const vectors=new Map(),df=new Map();
@@ -210,7 +214,7 @@ export function weigh(g,F=tonight){
   const i=info(g),m=i.moods,f=db.feedback[g.appid]||{},rows=[];
   const add=(label,v)=>{if(v)rows.push([label,v])},sum=()=>rows.reduce((a,r)=>a+r[1],0);
   add('Starting score',Math.max(3,(g.score||50)-42));
-  add('SteamDB rating',((g.rating||70)-65)*.35);
+  add('Player rating',((g.rating||70)-65)*.35);
   if(criticScore(g)!=null)add('Critics',(criticScore(g)-74)*.45);
   add('How you reacted before',(f.play||0)*8+(f.love||0)*22-(f.skip||0)*12-(f.notToday||0)*5);
   if(db.pins.has(g.appid))add('You pinned it',18);
@@ -256,26 +260,26 @@ const veterans=GAMES.filter(g=>g.hours>=10);
 export function closestVeteran(g){let best=null,s=.34;for(const v of veterans){if(v.appid===g.appid)continue;const x=similarity(g,v);if(x>s){s=x;best=v}}return best}
 const listWords=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
 export function reasons(g,F=tonight){
-  const i=info(g),out=[],h=g.hours,dodges=db.dodges[g.appid]||0;
+  const i=info(g),out=[],h=g.hours,dodges=db.dodges[g.appid]||0,l=lengthOf(g),over=['finished','dropped'].includes(db.statuses[g.appid]),much=l?.sure&&h>=l.sure/2;
   out.push(h===0?(statusOf(g)==='unplayed'?'You own it and have never launched it.':`Steam's snapshot says never launched, but you marked it ${STATUSES[statusOf(g)].toLowerCase()} here.`)
-    :['finished','dropped'].includes(db.statuses[g.appid])?`You marked it ${db.statuses[g.appid]} here, after ${hoursText(h)}.`
-    :h<1?`You gave it ${plural(Math.max(1,Math.round(h*60)),'minute')} once and left.`
-    :h<2?`You played it for ${h.toFixed(1)} hours, not long enough to judge it.`
-    :h<10?`You are ${h.toFixed(1)} hours in, so there is something to come back to.`
+    :over?`You marked it ${db.statuses[g.appid]} here, after ${hoursText(h)}.`
+    :h<1&&!much?`You gave it ${plural(Math.max(1,Math.round(h*60)),'minute')} once and left.`
+    :h<2&&!much?`You played it for ${h.toFixed(1)} hours, not long enough to judge it.`
+    :h<10?`You are ${h<1?hoursText(h):h.toFixed(1)+' hours'} in, so there is something to come back to.`
     :`You already have ${Math.round(h)} hours in it.`);
-  const l=lengthOf(g);if(l?.hours){
-    const t=lengthText(l.hours),far=h>=l.hours*.1&&h<l.hours,fit=l.hours<=4.5?'one evening':l.hours<=12?'a weekend':'';
-    out.push(noEnd(g)?`It has no end, and the typical player has ${t} in it.`
-      :l.finish?`The story takes about ${t}${far?`, so you are roughly ${Math.round(h/l.hours*100)}% through`:fit&&h<1?`, so ${fit} would do`:''}.`
-      :h>l.hours*1.25?`The typical player stops at about ${t}, so you have gone further than most.`:`The typical player spends about ${t} with it.`);
+  if(noEnd(g))out.push(l?.typical?`It has no end, and the typical player has ${lengthText(l.typical)} in it.`:'It has no end.');
+  else if(l?.hours){
+    const t=lengthText(l.hours),part=h/l.hours,fit=l.hours<=4.5?'one evening':l.hours<=12?'a weekend':'';
+    out.push(l.finish?`${l.story?'The story':'A normal playthrough'} takes about ${t}${over?'':part>=.9&&part<1.1?', so you should be close to the end':part>=.1&&part<.9?`, so you are roughly ${Math.round(part*100)}% through`:fit&&h<1?`, so ${fit} would do`:''}.`
+      :part>1.25?`The typical player stops at about ${t}, so you have gone further than most.`:`The typical player spends about ${t} with it.`);
   }
   if(g.rating!=null){
-    const p=betterThan(g.rating);
-    out.push(p>=.95?`At ${g.rating.toFixed(0)}% on SteamDB it is among the best-rated things you own.`
-      :p>=.5?`It is rated ${g.rating.toFixed(0)}% on SteamDB, higher than ${Math.round(p*100)}% of your library.`
-      :g.rating>=78?`It is rated ${g.rating.toFixed(0)}% on SteamDB, which is solid, though more than half your library scores higher.`
-      :`Its ${g.rating.toFixed(0)}% on SteamDB is low for your library, so call it a gamble.`);
-  }else out.push('SteamDB has no rating for it, so you would be finding out for yourself.');
+    const p=betterThan(g.rating),on=g.rs?'on Steam':'on SteamDB';
+    out.push(p>=.95?`At ${g.rating.toFixed(0)}% ${on} it is among the best-rated things you own.`
+      :p>=.5?`It is rated ${g.rating.toFixed(0)}% ${on}, higher than ${Math.round(p*100)}% of your library.`
+      :g.rating>=78?`It is rated ${g.rating.toFixed(0)}% ${on}, which is solid, though more than half your library scores higher.`
+      :`Its ${g.rating.toFixed(0)}% ${on} is low for your library, so call it a gamble.`);
+  }else out.push('Too few players have rated it to say, so you would be finding out for yourself.');
   const cr=criticsOf(g);if(cr?.c!=null){const best=cr.s?.length>=3&&[...cr.s].sort((a,b)=>b[2]-a[2])[0];out.push(`${verdict(cr)}${best&&best[2]>=80?`, with ${best[1]} from ${OUTLETS[best[0]]}`:cr.c?` (${cr.c} out of 100)`:''}.`)}
   const like=(F.terms||[]).find(t=>t.type==='like'&&!t.not&&t.id!==g.appid);
   if(like&&likeSet(like.id).has(g.appid)){const o=gameById(like.id);out.push(`Like ${o.name}, it is ${listWords(sharedTags(g,o))}.`)}

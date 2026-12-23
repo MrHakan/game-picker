@@ -11,7 +11,7 @@ import update_library as lib  # noqa: E402
 
 class Entries(unittest.TestCase):
     def test_typical_playtime_needs_enough_reviews(self):
-        self.assertEqual(u.entry({}, {'med': 498, 'avg': 600, 'pos': 900, 'neg': 20}), [8.3, 1])
+        self.assertEqual(u.entry({}, {'med': 498, 'avg': 600, 'pos': 900, 'neg': 20, 'tags': ['FPS']}), [8.3, 1])
         self.assertEqual(u.entry({}, {'med': 498, 'pos': 30, 'neg': 5}), [])
         self.assertEqual(u.entry({}, None), [])
 
@@ -72,6 +72,14 @@ class PublicProfile(unittest.TestCase):
         with mock.patch.object(lib.urllib.request, 'urlopen', return_value=reply), mock.patch.object(lib.time, 'sleep'), mock.patch('builtins.print'):
             return {r['appid']: r for r in lib.rows_from_public_profile('7', self.PREV, {'level': 9, 'updated': 'x'})[0]}
 
+    def test_the_profile_says_when_it_was_read_and_how_old_the_account_is(self):
+        with mock.patch.object(lib, 'read_public_profile', lambda i: PROFILE.replace('<mostPlayedGames>', '<memberSince>April 30, 2016</memberSince><mostPlayedGames>', 1).replace('Half-Life', '')), mock.patch('builtins.print'):
+            rows, profile = lib.rows_from_public_profile('7', {}, {'updated': 'x'})
+        self.assertEqual((profile['since'], profile['read'], profile['updated']), ('2016-04-30', True, 'x'))
+        self.assertEqual(rows[-1]['name'], 'App 70')
+        with mock.patch.object(lib, 'read_public_profile', lambda i: ''):
+            self.assertNotIn('read', lib.rows_from_public_profile('7', {}, {})[1])
+
     def test_hours_go_up_new_games_appear_and_nothing_goes_down(self):
         r = self.rows(PROFILE)
         self.assertEqual(r[620]['minutes'], 72270)
@@ -119,11 +127,15 @@ class BadDays(unittest.TestCase):
     OLD = {'pos': 900, 'neg': 9, 'med': 500, 'avg': 800, 'tags': ['A'], 'genre': 'G', 'at': '2026-01-01'}
 
     def test_zeros_do_not_replace_real_numbers(self):
-        for answer in ({'appid': 1, 'positive': 0, 'negative': 0, 'median_forever': 0}, [], None, {'appid': 2, 'positive': 5}, 'x'):
+        for answer in ([], None, {'appid': 2, 'positive': 5}, 'x'):
             e = {'spy': dict(self.OLD)}
             with mock.patch.object(lib, 'fetch_json', lambda url, tries=4: answer), mock.patch.object(lib.time, 'sleep'):
                 self.assertFalse(lib.ask_steamspy(e, 1))
             self.assertEqual(e['spy'], self.OLD)
+        e = {'spy': dict(self.OLD)}
+        with mock.patch.object(lib, 'fetch_json', lambda url, tries=4: {'appid': 1, 'positive': 0, 'negative': 0, 'median_forever': 0, 'tags': []}), mock.patch.object(lib.time, 'sleep'):
+            self.assertTrue(lib.ask_steamspy(e, 1))
+        self.assertEqual(e['spy'], {**self.OLD, 'at': lib.date.today().isoformat()})  # its turn is over, or it would be first in line for good
 
     def test_an_outage_stops_the_rotation_and_the_prices_early(self):
         slept, down = [], lib.urllib.error.HTTPError('u', 503, 'down', {}, None)
@@ -147,6 +159,41 @@ class BadDays(unittest.TestCase):
         with mock.patch.object(lib.urllib.request, 'urlopen', side_effect=OSError('down')), mock.patch.object(lib.time, 'sleep'), mock.patch.object(lib, 'save_cache'), mock.patch('builtins.print'):
             lib.fill_cache(cache, [1, 2, 3, 4, 5])
         self.assertFalse(any(cache.values()))
+
+
+class NewGames(unittest.TestCase):
+    """The first days of a release: no store page, no art, three reviews."""
+    def day(self, cache, rows):
+        lib.settle_new_games(cache, rows)
+        return rows[0]['fresh']
+
+    def test_looked_up_again_until_complete(self):
+        cache, row = {}, {'appid': 1, 'new': True, 'rating': None}
+        self.assertTrue(self.day(cache, [row]))
+        cache['1'].update(store={'genres': [], 'cats': []}, img={'header': False, 'lib': False}, spy={'pos': 3, 'neg': 0, 'tags': []})
+        lib.rate([row], cache)
+        self.assertIsNone(row['rating'])  # three reviews say nothing
+        row['new'] = False
+        self.assertTrue(self.day(cache, [row]))
+        self.assertFalse({'store', 'img'} & set(cache['1']))
+        cache['1'].update(store={'genres': ['Action'], 'cats': [2]}, img={'header': True, 'lib': True}, spy={'pos': 50000, 'neg': 800, 'tags': ['Action']})
+        self.assertTrue(self.day(cache, [row]))
+        lib.rate([row], cache)
+        self.assertEqual((row['rating'], cache['1']['rs']), (96.57, 1))
+        self.assertFalse(self.day(cache, [row]))
+        cache['1']['spy'].update(pos=60000, neg=9000)
+        lib.rate([row], cache)
+        self.assertLess(row['rating'], 90)  # it follows the counts from then on
+
+    def test_a_rating_from_steamdb_is_left_alone(self):
+        row = {'appid': 1, 'rating': 74.58}
+        lib.rate([row], {'1': {'spy': {'pos': 900, 'neg': 90}}})
+        self.assertEqual(row['rating'], 74.58)
+
+    def test_it_ends_after_a_month(self):
+        cache = {'1': {'since': '2026-01-01'}}
+        self.assertTrue(self.day(cache, [{'appid': 1}]))
+        self.assertFalse(self.day(cache, [{'appid': 1}]))
 
 
 class Prices(unittest.TestCase):

@@ -33,6 +33,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, 'tools', 'critics-meta.json')
+STEAM_CACHE = os.path.join(ROOT, 'tools', 'steam-meta.json')
 OUT = os.path.join(ROOT, 'critics.js')
 ABOUT = os.path.join(ROOT, 'about.json')
 
@@ -354,9 +355,10 @@ def steam_items(ids):
         q = {'ids': [{'appid': int(i)} for i in part], 'context': {'language': 'english', 'country_code': 'US', 'steam_realm': 1},
              'data_request': {'include_basic_info': True, 'include_screenshots': True, 'include_assets': True}}
         d = fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=' + urllib.parse.quote(json.dumps(q)))
-        if d is not None:
+        items = ((d if isinstance(d, dict) else {}).get('response') or {}).get('store_items') or []
+        if items:
             answered.update(part)
-        for item in ((d or {}).get('response') or {}).get('store_items', []):
+        for item in items:
             if item.get('success') == 1:
                 out[str(item['appid'])] = read_item(item)
         time.sleep(.5)
@@ -506,7 +508,10 @@ def main():
     ids = list(names)
     meta = json.load(open(CACHE, encoding='utf-8')) if os.path.exists(CACHE) else {}
     if not args.offline:
-        todo = ids if args.all else [i for i in ids if i not in meta or meta[i].get('retry')]
+        # New games are asked about every day at first (see settle_new_games in update_library.py): reviews and art come later.
+        steam = json.load(open(STEAM_CACHE, encoding='utf-8')) if os.path.exists(STEAM_CACHE) else {}
+        early = lambda i: 'since' in (steam.get(i) or {}) and (not meta[i].get('p') or critic_score(meta[i])[0] is None)
+        todo = ids if args.all else [i for i in ids if i not in meta or meta[i].get('retry') or early(i)]
         print(f'Looking up {len(todo)} games')
         if todo:
             update(meta, todo, names)

@@ -1,18 +1,15 @@
-// Run with: node --test tests/
+// Run with: node --test tests/*.mjs
+// These use the frozen library in fixture.js. The checks of today's data are in data.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const store=new Map();
 globalThis.window=globalThis;
 globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
-for(const f of ['library.js','tags.js','critics.js','lengths.js'])(0,eval)(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+(0,eval)(readFileSync(new URL('fixture.js',import.meta.url),'utf8'));
 const core=await import('../js/core.js'),{parse}=await import('../js/ask.js');
 const F=o=>({...core.DEFAULTS,terms:[],...o});
 
-test('library data is complete',()=>{
-  assert.ok(core.GAMES.length>100);
-  for(const g of core.GAMES)assert.ok(g.appid&&g.name&&typeof g.hours==='number'&&core.TIERS[g.tier],g.name);
-});
 test('the pool respects its rules',()=>{
   for(const g of core.pool(F({play:'unplayed',rating:'90',mood:'souls'}))){assert.equal(g.hours,0);assert.ok(g.rating==null||g.rating>=90);assert.ok(core.info(g).moods.has('souls'))}
   assert.ok(core.pool(F({risk:'chaos'})).length>core.pool(F()).length);
@@ -27,7 +24,6 @@ test('an empty chart comes with a way out',()=>{
   const f=F({mood:'souls',time:'30',play:'unplayed',rating:'95',company:'friends'});
   if(!core.pool(f).length)for(const [key,n] of core.relaxations(f)){const f2=structuredClone(f);core.relax(key,f2);assert.equal(core.pool(f2).length,n,key)}
 });
-test('reasons are sentences',()=>{for(const g of core.GAMES)for(const s of core.reasons(g,F()))assert.match(s,/^[A-Z].*[.]$/,s)});
 test('typed requests become filters',()=>{
   const cases=[
     ["short co-op horror, nothing I've played",{length:'evening',company:'friends',mood:'horror',play:'unplayed'},[]],
@@ -115,35 +111,61 @@ test('typed requests become filters',()=>{
     ['3 saat vaktim var',{time:'180'},[]],
     ['2 saatten az oynadığım oyunlar',{play:'under2'},[]],
     ['bu akşam biter mi',{length:'evening'},[]],
-    ['kısa olmasın',{length:'long'},[]]
+    ['kısa olmasın',{length:'long'},[]],
+    ["something that doesn't take too long",{length:'weekend'},[]],
+    ["won't take more than 10 hours",{length:'weekend'},[]],
+    ["I haven't tried horror",{play:'unplayed',mood:'horror'},[]],
+    ['I have 20 hours free this weekend',{time:'night'},[]],
+    ['I have a free weekend',{time:'night'},[]],
+    ['less than 10 hours tonight',{time:'180'},[]],
+    ['finish a horror game in 3 hours',{mood:'horror',length:'evening'},[]],
+    ['finish something in an evening',{length:'evening'},[]],
+    ['finish something I started in one evening',{special:'finish',play:'under10',length:'evening'},[]],
+    ['no more than a weekend',{length:'weekend'},[]],
+    ['beat in two hours',{length:'evening'},[]],
+    ['not too long, not too short',{length:'weekend'},[]],
+    ['short but epic',{length:'evening'},[]],
+    ['short roguelike runs',{time:'60'},['Rogue-like']],
+    ['no long sessions',{time:'60'},[]],
+    ['2 hours 30 minutes',{time:'180'},[]],
+    ['big robots',{},['Robots']],
+    ['uzun bir hikaye istemiyorum',{length:'weekend',mood:'story'},[]],
+    ['100 saat sürmesin',{length:'weeks'},[]],
+    ['2 saatlik bir vaktim var',{time:'180'},[]],
+    ['en fazla 10 saatim var',{time:'night'},[]],
+    ['bu gece uzun oynamak istiyorum',{time:'night'},[]],
+    ['iki saatte biten oyun',{length:'evening'},[]],
+    ['10 saatin altında biten',{length:'weekend'},[]],
+    ['50+ saatlik oyun',{length:'long'},[]],
+    ['1 saat 30 dakikam var',{time:'180'},[]]
   ];
   for(const [text,set,terms] of cases){const r=parse(text);assert.deepEqual(r.set,set,text);assert.deepEqual(r.terms.map(t=>t.type==='like'?'like':(t.not?'!':'')+t.id),terms,text);assert.deepEqual(r.unknown,[],text)}
   assert.deepEqual(parse('spicy horror').unknown,['spicy']);
+  for(const t of ['longer than one evening','bir akşamda bitmeyen'])assert.deepEqual([parse(t).set,parse(t).unknown],[{},['longer than one evening']],t);
   assert.equal(parse("I don't know maybe horror").set.mood,'horror');
   assert.deepEqual(parse('like bridge constructor').terms,[]);
 });
-test('critics: no IGN, sane scores, honest averages',()=>{
-  assert.ok(!core.OUTLETS.some(o=>/\bIGN\b/i.test(o)));let n=0,full=0;
-  for(const g of core.GAMES){const c=core.criticsOf(g);if(!c)continue;if(c.c!=null)n++;
-    for(const [o,text,v] of c.s||[]){assert.ok(core.OUTLETS[o]&&text&&v>=0&&v<=100,g.name)}
-    if(c.c!=null)assert.ok(c.c>0&&c.c<=100,g.name);
-    if((c.s||[]).length>=3&&!(c.of&&(c.mc||c.oc))){full++;assert.ok(Math.abs(c.c-c.s.reduce((a,x)=>a+x[2],0)/c.s.length)<=.51,g.name)}}
-  assert.ok(n>500&&full>300,`${n} scores, ${full} from three or more outlets`);
-  for(const g of core.pool(F({critics:'80'})))assert.ok(core.criticScore(g)>=80);
-});
 test('lengths: limits only let in games whose length is known',()=>{
   const fits=l=>core.pool(F({risk:'balanced',play:'all',rating:'0',length:l})),evening=fits('evening'),weekend=fits('weekend');
-  assert.ok(evening.length>=30,`${evening.length} games for an evening`);assert.ok(weekend.length>evening.length);
+  assert.ok(evening.length>5&&weekend.length>evening.length);
   for(const g of evening){assert.ok(core.lengthOf(g).sure>0&&core.lengthOf(g).sure<=4.5&&!core.noEnd(g),g.name);assert.ok(weekend.includes(g),g.name)}
   for(const g of fits('long'))assert.ok(core.noEnd(g)||core.lengthOf(g).hours>=25,g.name);
   for(const name of ['Fallout','The Elder Scrolls III: Morrowind','Half-Life']){const g=core.GAMES.find(g=>g.name===name);assert.ok(g,name);assert.ok(!core.lengthFits(g,'evening'),`${name} is not over in an evening`)}
-  for(const g of core.deck('nearly'))assert.ok(g.hours>=core.lengthOf(g).sure*.6&&g.hours<core.lengthOf(g).sure*1.25&&!['finished','dropped'].includes(core.statusOf(g)),g.name);
-  for(const g of core.GAMES){const l=core.lengthOf(g);if(l)assert.ok(l.hours>=0&&l.hours<5000&&(!l.hltb||Number.isInteger(l.hltb)),g.name)}
+  for(const g of core.deck('nearly'))assert.ok(g.hours>=core.lengthOf(g).sure*.8&&g.hours<core.lengthOf(g).sure*1.3&&!['finished','dropped'].includes(core.statusOf(g)),g.name);
+  for(const g of core.GAMES)assert.ok(!(core.lengthUnknown(g,'evening')&&core.lengthFits(g,'evening')),g.name);
+});
+test('co-op stories have an end, online worlds do not',()=>{
+  const by=n=>core.GAMES.find(g=>g.name===n);
+  for(const n of ['It Takes Two','A Way Out','Portal 2'])assert.ok(!core.noEnd(by(n)),n);
+  assert.ok(core.noEnd(by('Team Fortress 2')));assert.ok(core.lengthFits(by('Team Fortress 2'),'long')&&!core.lengthFits(by('Team Fortress 2'),'weeks')&&!core.lengthUnknown(by('Team Fortress 2'),'weeks'));
+  window.LENGTHS[440]=[72,0,9632,6,7,8];assert.ok(core.reasons(by('Team Fortress 2'),F()).includes('It has no end, and the typical player has 72 h in it.'));
 });
 test('a time to finish from IGDB replaces the typical playtime',()=>{
   const g=core.GAMES.find(g=>g.name==='Portal 2'),keep=window.LENGTHS[g.appid];
   window.LENGTHS[g.appid]=[8.3,0,7231,8.5,13.6,22];const l=core.lengthOf(g);
   assert.deepEqual([l.hours,l.sure,l.finish,l.all],[8.5,8.5,true,22]);assert.ok(core.reasons(g,F()).some(r=>/^The story takes about 8.5 h/.test(r)));assert.ok(core.lengthFits(g,'weekend')&&!core.lengthFits(g,'evening'));
+  window.LENGTHS[g.appid]=[8.3,1,7231,0,13.6,22];assert.ok(core.reasons(g,F()).some(r=>/^A normal playthrough takes about 14 h/.test(r)));
+  core.setStatus(g,'finished');assert.ok(!core.reasons(g,F()).some(r=>/through[.]/.test(r)));core.setStatus(g,'auto');
   window.LENGTHS[g.appid]=[0,0,7231];assert.equal(core.lengthOf(g).hours,0);assert.ok(!core.lengthFits(g,'weekend'));
   window.LENGTHS[g.appid]=keep;
 });
@@ -151,16 +173,10 @@ test('every deck is made of games you can pick',()=>{
   for(const [id] of core.deckNames())for(const g of core.deck(id))assert.ok(g?.appid,id);
   assert.ok(core.deck('darlings').every(g=>core.criticScore(g)>=85));assert.ok(core.deck('couch').length<core.deck('coop').length+60);
 });
-test('art paths are complete',()=>{for(const g of core.GAMES){const p=core.poster(g);assert.ok(p===null||/^https:.*[.](jpg|png)$/.test(p),g.name)}});
 test('a typed request only lasts until the next one, and at-sea mode keeps the company you asked for',()=>{
   core.db.settings.shipMode=true;for(const g of core.pool(F({company:'friends'})))assert.ok(core.info(g).moods.has('multi')&&!core.info(g).mpOnly,g.name);core.db.settings.shipMode=false;
   store.set('sbpTonight',JSON.stringify({...core.DEFAULTS,play:'unplayed',critics:'85',mood:'horror',typed:{play:'under5',critics:'0'},at:Date.now()-13*3600000}));
   const t=core.loadTonight();assert.deepEqual([t.play,t.critics,t.mood,t.typed],['under5','0','any',null]);store.delete('sbpTonight');
-});
-test('nothing false is said about how much you played',()=>{
-  for(const g of core.deck('darlings'))assert.equal(g.hours,0,g.name);
-  for(const g of core.GAMES.filter(g=>g.hours>=1&&g.hours<2))assert.match(core.reasons(g,F()).join(' '),new RegExp(g.hours.toFixed(1).replace('.','[.]')),g.name);
-  for(const g of core.GAMES)if(core.info(g).steam.has('Difficult'))assert.ok(!core.reasons(g,F({energy:'dead'})).some(r=>/not ask much/.test(r)),g.name);
 });
 test('today’s game stays put and a second clock saves the first',()=>{
   const day=core.dailyGame();core.setStatus(core.GAMES.find(g=>g.hours<10&&g.rating>90&&g!==day),'finished');assert.equal(core.dailyGame(),day);

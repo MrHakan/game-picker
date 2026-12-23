@@ -38,7 +38,7 @@ export function playPage(el,id,app){
   };
   $('#deck',el).onchange=e=>{tonight.deck=e.target.value;core.saveTonight();start()};$('#tune',el).onclick=()=>{stop();stop=()=>{};app.tune(start)}; // whatever was running belongs to the old choice
   // Back from a pick: a fresh round is waiting. The wheel can simply be spun again.
-  const closed=()=>{if((won&&!toy.keeps)||[won,read].some(g=>g&&core.isCooling(g)))start()};bus.addEventListener('closed',closed);
+  const closed=()=>{if((won&&!toy.keeps)||[won,read].some(g=>g&&core.isCooling(g)))start();if(document.activeElement===document.body||!document.activeElement)$('#stage .sail:not(:disabled)',el)?.focus({preventScroll:true})};bus.addEventListener('closed',closed);
   // Tell the styles how much height is really left for the toy, whatever bars and notes are showing above it.
   const fit=()=>{const narrow=innerWidth<960;el.style.setProperty('--room',`calc(100svh - ${Math.round($('#stage',el).getBoundingClientRect().top+scrollY+(narrow?62+94:112))}px)`)},watch=new ResizeObserver(fit);
   for(const bar of [$('#sessionBanner'),$('#commitmentBar'),$('.deckbar',el),$('.play-head',el)])watch.observe(bar);fit();

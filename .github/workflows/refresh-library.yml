@@ -1,7 +1,7 @@
 name: Refresh library from Steam
 
 # Every day: playtime and new games, prices, typical playtimes, and critic reviews for new games.
-# Commits what changed, and redeploys when something on the site changed.
+# Commits what changed and redeploys the site.
 #
 # It works without any key by reading the public Steam profile, which only lists the games
 # played in the last two weeks. Repository secrets (Settings, Secrets and variables, Actions) add more:
@@ -49,28 +49,21 @@ jobs:
       - name: Test the new data
         run: |
           for f in library.js tags.js critics.js lengths.js; do node --check "$f"; done
-          node --test tests/*.mjs
+          node --test tests/data.test.mjs
       - name: Commit and redeploy
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          site="library.js tags.js critics.js lengths.js about.json"
-          caches="tools/steam-meta.json tools/critics-meta.json tools/length-meta.json"
-          if git diff --quiet -- $site $caches; then
+          data="library.js tags.js critics.js lengths.js about.json tools/steam-meta.json tools/critics-meta.json tools/length-meta.json"
+          if git diff --quiet -- $data; then
             echo "Nothing changed."
             exit 0
           fi
-          deploy=true
-          git diff --quiet -- $site && deploy=false
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- $site $caches
+          git add -- $data
           git commit -m "Refresh library from Steam"
           git pull --rebase
           git push
           # Pushes made with the workflow token do not start other workflows, so start the deploy here.
-          if [ "$deploy" = true ]; then
-            gh workflow run pages.yml --ref main
-          else
-            echo "Only the caches changed, so the site stays as it is."
-          fi
+          gh workflow run pages.yml --ref main

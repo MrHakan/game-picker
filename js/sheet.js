@@ -39,11 +39,11 @@ function critics(g){
 }
 /* Bars on one scale: your hours against what the game takes. */
 function howLong(g){
-  const l=core.lengthOf(g),end=!core.noEnd(g),url=l?.hltb?`https://howlongtobeat.com/game/${l.hltb}`:`https://howlongtobeat.com/?q=${encodeURIComponent(g.name.replace(/[™®©]/g,''))}`,link=`<a href="${url}" target="_blank" rel="noopener">${l?.hltb?'Its page on':'Look it up on'} HowLongToBeat</a>`;
-  if(!l?.hours)return `<section class="g-length"><h3>How long?</h3><p>${end?'No one has timed this one.':'It has no end.'} ${end?link+'.':''}</p></section>`;
-  const rows=l.finish?[['Story',l.story],['With extras',l.normal],['Everything',l.all]].filter(r=>r[1]):[['Typical player',l.typical]],max=Math.max(g.hours,...rows.map(r=>r[1])),bar=([n,h],mine)=>`<li class="${mine?'mine':''}"><span>${n}</span><i><b style="width:${Math.max(1,h/max*100)}%"></b></i><strong>${h?core.lengthText(h):'0 h'}</strong></li>`;
-  return `<section class="g-length"><h3>${!end?'No end in sight':l.finish?`${core.lengthText(l.hours)} to the credits`:l.sure?`About ${core.lengthText(l.hours)}`:`${core.lengthText(l.hours)} is typical`}</h3><ul class="outlets">${rows.map(r=>bar(r)).join('')}${bar(['You',g.hours],true)}</ul>
-    <p class="src">${l.finish?'Times from IGDB’s players.':l.sure?'What the median owner has on the clock (SteamSpy), which for a game like this is usually close to its length.':'What the median owner has on the clock (SteamSpy). Many people leave a game like this early, so expect it to be longer.'}${end?` ${link}.`:''}</p></section>`;
+  const l=core.lengthOf(g),end=!core.noEnd(g),time=core.lengthText,url=l?.hltb?`https://howlongtobeat.com/game/${l.hltb}`:`https://howlongtobeat.com/?q=${encodeURIComponent(g.name.replace(/[™®©]/g,''))}`,link=end?` <a href="${url}" target="_blank" rel="noopener">${l?.hltb?'Its page on':'Look it up on'} HowLongToBeat</a>.`:'';
+  if(!l?.hours)return `<section class="g-length"><h3>How long?</h3><p>${end?'No playtime data for this one yet.':'It has no end.'}${link}</p></section>`;
+  const rows=l.finish?[['Story',l.story],['With extras',l.normal],['Everything',l.all]].filter(r=>r[1]):[['Typical player',l.typical]],max=Math.max(g.hours,...rows.map(r=>r[1])),bar=(name,h,text,cls='')=>`<li class="${cls}"><span>${name}</span><i><b style="width:${Math.max(1,h/max*100)}%"></b></i><strong>${text}</strong></li>`;
+  return `<section class="g-length"><h3>${!end?'No end in sight':l.finish?(l.story?`${time(l.hours)} to the credits`:`About ${time(l.hours)} for a normal playthrough`):l.sure?`About ${time(l.hours)}`:`${time(l.hours)} is typical`}</h3><ul class="outlets">${rows.map(([n,h])=>bar(n,h,time(h))).join('')}${bar('You',g.hours,g.hours?core.hoursText(g.hours):'0 h','mine')}</ul>
+    <p class="src">${l.finish?'Times from IGDB’s players.':`What the median owner has on the clock (SteamSpy)${!end?'.':l.sure?', which for a game like this is usually close to its length.':'. Many people leave games like this early, so it may well be longer.'}`}${link}</p></section>`;
 }
 const render=()=>keepFocus(box,draw);
 function draw(){

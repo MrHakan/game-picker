@@ -23,7 +23,7 @@ covers follows along. Then press **Just pick one**, or make it a game:
 | **The wheel** | Spin it or flick it. Slices show the covers |
 | **Booster pack** | Tear it open, turn five cards, keep one. Rarity comes from the critics |
 | **Keep or pass** | Swipe right to keep, left to pass, up to play it now |
-| **Hourglass** | Say how many hours the game may take. Twelve that come close run through the neck, and the last one left wins |
+| **Hourglass** | Say how many hours the game may take. Up to twelve that come close run through the neck, and the last one left wins |
 | **Claw machine** | Line it up, drop it, hope it holds. Grab it off centre and it can slip |
 | **Mind reader** | Up to seven questions, each chosen to split what is left in half, then a guess |
 | **The drop** | Balls through pegs. The first cover to catch two wins |
@@ -55,7 +55,7 @@ HowLongToBeat does not allow its data to be collected by any automated means (se
 [robots.txt](https://howlongtobeat.com/robots.txt)), so the site links to a game's page there and
 gets its numbers elsewhere:
 
-- **Typical playtime** from SteamSpy: what the median owner has on the clock. For a short, linear game that is about its length. For an RPG or a strategy game it mostly says how soon people give up, so the site shows the number but does not filter by it. The rules are in `settled()` in `tools/update_lengths.py`.
+- **Typical playtime** from SteamSpy: what the median owner has on the clock. For a short, linear game that is about its length. For an RPG or a strategy game it mostly says how soon people give up, so the site shows the number, but only "25 hours or more" and the longer settings of the Hourglass go by it. The rules are in `settled()` in `tools/update_lengths.py`.
 - **Time to finish** from [IGDB](https://api-docs.igdb.com/#game-time-to-beat): the story, with extras, and everything. This is the better source and replaces the first one wherever it has a game, but it needs a free key. See below.
 
 Lengths are used by the sentence on the front page ("that take one evening at most"), the
@@ -80,7 +80,8 @@ cd game-picker
 python3 -m http.server 8000
 ```
 
-Tests: `node --test tests/*.mjs` and `python3 -m unittest discover tests`
+Tests: `node --test tests/*.mjs` and `python3 -m unittest discover tests`. The logic tests use a frozen
+part of the library (`tests/fixture.js`); `tests/data.test.mjs` checks today's data and is what the daily refresh runs.
 
 ## Updating the library
 
