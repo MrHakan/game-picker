@@ -25,7 +25,7 @@ export default {id:'drop',name:'The drop',line:'Tap above the pegs. First cover 
     for(let i=0;i<N;i++){const y=TOPB+10-(count[i]===2?10:0);if(pics[i]){drawCover(x,pics[i],i*BIN+3,y,BIN-6,H-TOPB-14)}else{x.fillStyle='#2b59c3';x.fillRect(i*BIN+3,y,BIN-6,H-TOPB-14)}if(count[i]===2){x.strokeStyle='#f0b429';x.lineWidth=5;x.strokeRect(i*BIN+4,y,BIN-8,H-TOPB-14)}else if(over){x.fillStyle='#17357cb0';x.fillRect(i*BIN+2,y,BIN-4,H-TOPB-14)}for(let k=0;k<count[i];k++){x.beginPath();x.arc(i*BIN+BIN/2+(count[i]>1?(k*20-10):0),y+14,BR,0,TAU);x.fillStyle='#f0b429';x.fill();x.strokeStyle='#7a5200';x.lineWidth=2;x.stroke()}x.fillStyle='#dfe8ff';if(i)x.fillRect(i*BIN-1.5,TOPB-16,3,H)}
   }
   (function loop(now){if(dead)return;acc=Math.min(acc+(now-last)/1000,.05);last=now;while(acc>1/240){step(1/240);acc-=1/240}draw();requestAnimationFrame(loop)})(last);
-  const pos=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]};cv.onpointermove=e=>{aim=clamp(pos(e)[0],20,W-20)};cv.onclick=e=>{const [px,py]=pos(e);if(py>TOPB)ctx.open(games[clamp(Math.floor(px/BIN),0,N-1)]);else drop(px)};
+  const pos=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]};cv.onpointermove=e=>{aim=clamp(pos(e)[0],20,W-20)};cv.onclick=e=>{const [px,py]=pos(e);if(py>TOPB){if(!over&&balls.every(b=>b.done))ctx.open(games[clamp(Math.floor(px/BIN),0,N-1)])}else drop(px)};
   $('#drop',el).onclick=()=>drop(60+Math.random()*(W-120));ctx.key=k=>{if(k===' ')drop();else if(k==='ArrowLeft')aim=clamp(aim-16,20,W-20);else if(k==='ArrowRight')aim=clamp(aim+16,20,W-20);else return;return true};
   return()=>{dead=true};
 }};

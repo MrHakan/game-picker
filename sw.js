@@ -11,7 +11,7 @@ const CORE=[
   './fonts/commissioner-latin.woff2','./fonts/commissioner-latin-ext.woff2','./fonts/commissioner-flair-latin.woff2','./fonts/commissioner-flair-latin-ext.woff2'
 ];
 self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',event=>{
   event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>![CACHE,ART].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
@@ -21,11 +21,11 @@ function timeout(ms){return new Promise((_,reject)=>setTimeout(()=>reject(new Er
 async function networkFirst(req){
   const cache=await caches.open(CACHE);
   try{
-    const res=await Promise.race([fetch(req),timeout(5000)]);
+    const res=await Promise.race([fetch(req,{cache:'no-cache'}),timeout(5000)]); // always ask the server, so a deploy never mixes old and new files
     if(res&&res.ok)cache.put(req,res.clone());
     return res;
   }catch{
-    return (await cache.match(req,{ignoreSearch:true}))||(req.mode==='navigate'&&await cache.match('./index.html'))||Response.error();
+    return (await cache.match(req))||(await cache.match(req,{ignoreSearch:true}))||(req.mode==='navigate'&&await cache.match('./index.html'))||Response.error();
   }
 }
 async function trim(cache){

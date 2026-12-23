@@ -1,7 +1,7 @@
 // Routing, palette, the running clock, and everything that is not one page's own business.
 import * as core from './core.js';
 import {db} from './core.js';
-import {$,$$,toast,plural,calm} from './ui.js';
+import {$,$$,toast,plural,calm,keepFocus} from './ui.js';
 import {node,refresh,bus} from './tonight.js';
 import {open,win,close,launch} from './sheet.js';
 import {home} from './home.js';
@@ -19,7 +19,7 @@ const setPalette=t=>{core.save('sbpTheme',t);applyPalette()};dark.addEventListen
 const view=$('#view'),PAGES={home,press,library:views.library,log:views.log,settings:views.settings};let page='',stop=null,sheetFor=null;
 export const app={open,win,launch,refresh,palette,setPalette,toast,key:null,install:null,get range(){return core.pool()},
   go:name=>{location.hash=name},
-  again(){const y=scrollY;show(location.hash.slice(1)||'home',true);scrollTo(0,y)},
+  again(){const y=scrollY;keepFocus(view,()=>show(location.hash.slice(1)||'home',true));scrollTo(0,y)},
   tune(then){sheetFor=then;$('#tuneSlot').append(node);$('#tune-sheet').showModal()},
   tickClock};
 function show(hash,same){
@@ -28,9 +28,11 @@ function show(hash,same){
   for(const a of $$('[data-nav]'))a.dataset.nav===(next==='play'?'home':next)?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
   if(!same){scrollTo(0,0);if(!calm())view.animate([{opacity:.2,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:240,easing:'ease-out'})}
 }
-const route=()=>{const h=location.hash.slice(1);if(h.startsWith('sync='))return;close();show(h||'home')};
+const tuneSheet=$('#tune-sheet');
+$('.skip').onclick=e=>{e.preventDefault();view.focus();view.scrollIntoView()};
+const route=()=>{const h=location.hash.slice(1);if(h.startsWith('sync=')){importLink();return}close();if(tuneSheet.open){sheetFor=null;tuneSheet.close()}show(h||'home')};
 addEventListener('hashchange',route);
-const tuneSheet=$('#tune-sheet');tuneSheet.addEventListener('close',()=>{const f=sheetFor;sheetFor=null;if(page==='home')$('#planSlot')?.append(node);f?.()});tuneSheet.addEventListener('click',e=>{if(e.target===tuneSheet||e.target.closest('[data-done]'))tuneSheet.close()});
+tuneSheet.addEventListener('close',()=>{const f=sheetFor;sheetFor=null;if(page==='home')$('#planSlot')?.append(node);f?.()});tuneSheet.addEventListener('click',e=>{if(e.target===tuneSheet||e.target.closest('[data-done]'))tuneSheet.close()});
 bus.addEventListener('range',()=>{const n=core.pool().length;$('#tuneDone').textContent=n?`Play with ${plural(n,'game')}`:'Nothing fits yet';$('#tuneDone').disabled=!n});
 
 /* ---------- Clock and commitment ---------- */
@@ -51,11 +53,17 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ---------- Start ---------- */
+function importLink(){
+  const link=location.hash.slice(6);history.replaceState(null,'',location.pathname);
+  try{const data=JSON.parse(decodeURIComponent(escape(atob(link))));if(confirm('Replace what this browser remembers with the profile in this link?')){views.importProfile(data);return}}
+  catch{setTimeout(()=>toast('That sync link is damaged'),0)}
+  route();
+}
 refresh();tickClock();
-if(location.hash.startsWith('#sync=')){
-  try{const data=JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(6)))));if(confirm('Replace what this browser remembers with the profile in this link?'))views.importProfile(data);else{history.replaceState(null,'',location.pathname);route()}}
-  catch{history.replaceState(null,'',location.pathname);route();toast('That sync link is damaged')}
-}else{
+// An app left open since yesterday starts the evening fresh, the same as a new visit.
+let seen=Date.now();document.addEventListener('visibilitychange',()=>{if(document.hidden){seen=Date.now();return}if(Date.now()-seen>12*3600000){Object.assign(core.tonight,core.loadTonight());refresh();if(!$('dialog[open]'))app.again()}});
+if(location.hash.startsWith('#sync='))importLink();
+else{
   // Home-screen shortcuts open ./?go=pick, ./?go=wheel or ./?go=daily (spin and dashboard are the older names).
   const want=new URLSearchParams(location.search).get('go'),to={spin:'play/wheel',wheel:'play/wheel',daily:'log',dashboard:'log',library:'library',pick:'home'}[want];
   if(want)history.replaceState(null,'',location.pathname+(to?'#'+to:''));route();if(want==='pick')setTimeout(()=>$('#justPick')?.click(),500);

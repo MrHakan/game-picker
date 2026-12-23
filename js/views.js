@@ -1,7 +1,7 @@
 // The library list, the log and settings.
 import * as core from './core.js';
 import {GAMES,STATS,TIERS,MOODS,db,tonight} from './core.js';
-import {$,$$,esc,plural,when,toast,art,stampOf,icon} from './ui.js';
+import {$,$$,esc,plural,when,toast,art,stampOf,icon,keepFocus} from './ui.js';
 import {sound,haptics,setSound,setHaptics} from './sfx.js';
 
 const row=(g,extra='',action='')=>`<div class="item"><button type="button" class="item-open" data-open="${g.appid}">${art(core.capsule(g),'')}<span><b>${esc(g.name)}</b><small>${extra||core.hoursText(g.hours)}</small></span></button>${action}</div>`;
@@ -19,7 +19,7 @@ function library(el,app){
     <div class="list-bar"><span id="count"></span><button class="btn" type="button" id="pickList"></button></div>
     <div class="table" id="rows"></div><section class="block" id="collections"></section>`;collections($('#collections',el),app);
   $('#sort',el).value=list.sort;let shown=[];
-  const draw=()=>{
+  const draw=()=>keepFocus(el,redraw),redraw=()=>{
     const term=list.search.trim().toLowerCase(),w=new Map(),match=g=>!term||g.name.toLowerCase().includes(term)||(term.length>2&&core.tagsOf(g).some(t=>t.toLowerCase().startsWith(term)));
     $('#tabs',el).innerHTML=TABS.map(([k,t])=>{const n=GAMES.filter(g=>(k==='coop'?g.coop:inTab(g,k))&&match(g)).length;return `<button type="button" class="chip${list.tab===k?' on':''}" aria-pressed="${list.tab===k}" data-tab="${k}">${t} <small>${n}</small></button>`}).join('');
     const modes=$('#modes',el);modes.hidden=list.tab!=='coop';if(!modes.hidden)modes.innerHTML=COOP.map(([k,t,f])=>`<button type="button" class="chip${list.mode===k?' on':''}" aria-pressed="${list.mode===k}" data-mode="${k}">${t} <small>${GAMES.filter(g=>g.coop&&f(g)&&match(g)).length}</small></button>`).join('');
@@ -64,7 +64,7 @@ function log(el,app){
   </div>
   <section class="block"><h3>Bingo</h3><p>Tick a square when you have done it. ${plural(core.bingoLines(),'line')} complete.</p><div class="bingo">${core.BINGO.map((t,i)=>`<button type="button" data-bingo="${i}" aria-pressed="${i===12||!!db.bingo[i]}" ${i===12?'disabled':''}>${t}</button>`).join('')}</div><button class="btn small" type="button" id="bingoReset">Start a new card</button></section>`;
   const again=()=>app.again();
-  $('#dailyGo',el)?.addEventListener('click',()=>{core.startSession(day);app.tickClock();app.launch(day);again()});$('#dailyDone',el)?.addEventListener('click',()=>{core.completeDaily();toast('Done for today');again()});
+  $('#dailyGo',el)?.addEventListener('click',()=>{const old=core.startSession(day);if(old)toast(`Logged ${core.minutesText(old.minutes)} of ${old.name}`);app.tickClock();app.launch(day);again()});$('#dailyDone',el)?.addEventListener('click',()=>{core.completeDaily();toast('Done for today');again()});
   $('#clearHistory',el)?.addEventListener('click',()=>{if(!confirm('Clear all your picks? This cannot be undone.'))return;db.history=[];core.save('sbpHistory',[]);app.refresh();again()});
   $('#bingoReset',el).onclick=()=>{if(confirm('Clear this bingo card?')){db.bingo={};core.save('gpBingo',{});again()}};
   el.onclick=e=>{const b=e.target.closest('[data-face],[data-raise],[data-bingo],[data-open]');if(!b)return;const {face,raise,bingo,open}=b.dataset;
@@ -77,7 +77,7 @@ function log(el,app){
 function collections(el,app){
   const names=Object.keys(db.collections);
   el.innerHTML=`<h3>Collections</h3><p>Your own decks. Every toy can play with them.</p><form class="row" id="newCollection"><input type="text" id="collectionName" placeholder="Name a new collection" aria-label="Name of the new collection" maxlength="60"><button class="btn" type="submit">Create</button></form>
-    ${names.map(c=>{const ids=db.collections[c]||[];return `<div class="collection" data-name="${esc(c)}"><div class="line"><b>${esc(c)}</b><span class="row"><button class="btn small" type="button" data-play-c ${ids.length?'':'disabled'}>Play with it</button><button class="btn small" type="button" data-del-c>Delete</button></span></div><div class="chips">${ids.map(id=>`<button type="button" class="chip" data-drop-c="${id}" aria-label="Remove ${esc(core.gameById(id)?.name||id)}">${esc(core.gameById(id)?.name||id)} ${icon('close')}</button>`).join('')||'<small>Empty so far.</small>'}</div><input type="search" data-find-c placeholder="Add a game to ${esc(c)}" aria-label="Add a game to ${esc(c)}"><div class="chips" data-hits></div></div>`}).join('')}`;
+    ${names.map(c=>{const ids=db.collections[c]||[];return `<div class="collection" data-name="${esc(c)}"><div class="line"><b>${esc(c)}</b><span class="row"><button class="btn small" type="button" data-play-c ${ids.length?'':'disabled'}>Play with it</button><button class="btn small" type="button" data-del-c>Delete</button></span></div><div class="chips">${ids.map(id=>`<button type="button" class="chip" data-drop-c="${+id}" aria-label="Remove ${esc(core.gameById(id)?.name||id)}">${esc(core.gameById(id)?.name||id)} ${icon('close')}</button>`).join('')||'<small>Empty so far.</small>'}</div><input type="search" data-find-c placeholder="Add a game to ${esc(c)}" aria-label="Add a game to ${esc(c)}"><div class="chips" data-hits></div></div>`}).join('')}`;
   const keep=()=>{core.save('gpCollections',db.collections);collections(el,app)};
   $('#newCollection',el).onsubmit=e=>{e.preventDefault();const c=$('#collectionName',el).value.trim();if(!c)return;db.collections[c]??=[];keep()};
   el.oninput=e=>{if(!e.target.matches('[data-find-c]'))return;const t=e.target.value.trim().toLowerCase(),box=e.target.nextElementSibling;box.innerHTML=t.length<2?'':GAMES.filter(g=>g.name.toLowerCase().includes(t)).slice(0,8).map(g=>`<button type="button" class="chip" data-add-c="${g.appid}">Add ${esc(g.name)}</button>`).join('')||'<small>No game by that name.</small>'};

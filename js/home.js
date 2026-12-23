@@ -14,7 +14,7 @@ const crit=core.criticScore,byCritics=(a,b)=>crit(b)-crit(a),fresh=g=>g.wheelEli
 function daily(list,n,key){const seed=[...core.dayKey()+key].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0)|0,7);return list.map(g=>[Math.imul(g.appid^seed,2654435761)>>>0,g]).sort((a,b)=>a[0]-b[0]).slice(0,n).map(x=>x[1]).sort(byCritics)}
 
 export function home(el,app){
-  const never=GAMES.filter(g=>core.statusOf(g)==='unplayed').length,loved=GAMES.filter(g=>fresh(g)&&g.hours<1&&crit(g)>=86),short=GAMES.filter(g=>fresh(g)&&g.hours<2&&crit(g)>=78&&core.info(g).session==='quick'),
+  const never=GAMES.filter(g=>core.statusOf(g)==='unplayed').length,loved=GAMES.filter(g=>fresh(g)&&core.statusOf(g)==='unplayed'&&crit(g)>=86),short=GAMES.filter(g=>fresh(g)&&g.hours<2&&crit(g)>=78&&core.info(g).session==='quick'),
     veteran=core.shuffled([...GAMES].sort((a,b)=>b.hours-a.hours).slice(0,14).filter(g=>core.similarTo(g,6).length>=6))[0],like=veteran?core.similarTo(veteran,14,g=>fresh(g)&&g.hours<2):[],
     split=GAMES.filter(g=>fresh(g)&&crit(g)!=null&&g.rating!=null&&g.rating-crit(g)>=14&&g.hours<3).sort((a,b)=>(b.rating-crit(b))-(a.rating-crit(a))).slice(0,30),day=core.dailyGame();
   el.innerHTML=`<section class="hero"><div class="wall" aria-hidden="true">${'<div class="wall-row"></div>'.repeat(4)}</div>
@@ -25,21 +25,21 @@ export function home(el,app){
     ${veteran?shelf(`Because you put ${Math.round(veteran.hours)} hours into ${esc(veteran.name)}`,'The closest things you own and have barely touched.',like,g=>core.sharedTags(veteran,g,2).map(esc).join(', ')):''}
     ${shelf('Critics shrugged, players did not','The biggest gaps between reviews and Steam players.',daily(split,14,'split'),g=>`Players ${g.rating.toFixed(0)}%`)}
     <section class="today"><h3>Today’s game</h3><button type="button" class="today-card" data-open="${day.appid}">${cover(day)}<span><b>${esc(day.name)}</b><small>One game a day, the same all day. ${esc(core.reasons(day)[0])}</small></span></button></section>`;
-  $('#planSlot',el).append(node);el.onclick=e=>{const o=e.target.closest('[data-open]');if(o)open(core.gameById(o.dataset.open))};
+  $('#planSlot',el).append(node);el.onclick=e=>{const o=e.target.closest('[data-open]');if(o&&!busy)open(core.gameById(o.dataset.open))};
   $('#toToys',el).onclick=e=>{e.preventDefault();$('#toybox',el).scrollIntoView({behavior:calm()?'auto':'smooth'})};
 
   /* The wall */
-  const rows=$$('.wall-row',el),runs=[];let busy=false,timer;
+  const rows=$$('.wall-row',el),runs=[];let busy=false,gone=false,timer;
   const fill=()=>{const need=9,src=range.length?range:GAMES,pickd=core.shuffled(src).slice(0,rows.length*need);rows.forEach((r,i)=>{let part=pickd.slice(i*need,i*need+need);if(part.length<need)part=Array.from({length:need},(_,j)=>src[(i*need+j)%src.length]);r.innerHTML=[...part,...part].map(g=>cover(g,'',i<2)).join('')});
     rows.forEach((r,i)=>{if(runs[i]||calm())return;runs[i]=r.animate([{transform:'translateX(0)'},{transform:'translateX(-50%)'}],{duration:70000+i*9000,iterations:Infinity,direction:i%2?'reverse':'normal'})})};
-  const onRange=()=>{$('#justPick',el).disabled=!range.length||!!core.commitment();clearTimeout(timer);timer=setTimeout(()=>{if(busy)return;const w=$('.wall',el);if(calm())return fill();w.animate([{opacity:1},{opacity:.15}],{duration:160,fill:'forwards'}).onfinish=()=>{fill();w.animate([{opacity:.15},{opacity:1}],{duration:380,fill:'forwards'})}},220)};
+  const onRange=()=>{$('#justPick',el).disabled=!range.length||!!core.commitment();clearTimeout(timer);timer=setTimeout(()=>{if(busy||gone)return;const w=$('.wall',el);if(calm())return fill();w.animate([{opacity:1},{opacity:.15}],{duration:160,fill:'forwards'}).onfinish=()=>{fill();w.animate([{opacity:.15},{opacity:1}],{duration:380,fill:'forwards'})}},220)};
   fill();$('#justPick',el).disabled=!range.length||!!core.commitment();bus.addEventListener('range',onRange);
   async function justPick(){
     if(busy||!range.length)return;if(core.commitment()){win(core.gameById(core.commitment().appid));return}
     busy=true;const b=$('#justPick',el);b.disabled=true;const {game,chance}=core.choose(range);coverPicture(game);cast();$('.hero',el).classList.add('rush');const t0=performance.now(),ms=calm()?60:2100;
-    await new Promise(done=>{(function f(now){const t=Math.min(1,(now-t0)/ms),rate=t<.35?1+t/.35*34:35*(1-(t-.35)/.65)**2+.4;runs.forEach(r=>r&&(r.playbackRate=rate));if(now-(f.at||0)>60+t*170){f.at=now;tick(.9+t*.5)}t<1&&el.isConnected?requestAnimationFrame(f):done()})(t0)});
-    runs.forEach(r=>r&&(r.playbackRate=1));$('.hero',el)?.classList.remove('rush');busy=false;b.disabled=false;if(el.isConnected)win(game,{chance,from:range.length});
+    await new Promise(done=>{(function f(now){const t=Math.min(1,(now-t0)/ms),rate=t<.35?1+t/.35*34:35*(1-(t-.35)/.65)**2+.4;runs.forEach(r=>r&&(r.playbackRate=rate));if(now-(f.at||0)>60+t*170){f.at=now;tick(.9+t*.5)}t<1&&!gone?requestAnimationFrame(f):done()})(t0)});
+    if(gone)return;runs.forEach(r=>r&&(r.playbackRate=1));$('.hero',el)?.classList.remove('rush');busy=false;b.disabled=false;win(game,{chance,from:range.length});
   }
-  $('#justPick',el).onclick=justPick;setAgain(()=>{if(el.isConnected)justPick()});app.key=k=>{if(k===' '){justPick();return true}};
-  return()=>{bus.removeEventListener('range',onRange);runs.forEach(r=>r?.cancel());setAgain(null);app.key=null};
+  $('#justPick',el).onclick=justPick;setAgain(justPick);app.key=k=>{if(k===' '){justPick();return true}};
+  return()=>{gone=true;clearTimeout(timer);bus.removeEventListener('range',onRange);runs.forEach(r=>r?.cancel());setAgain(null);app.key=null};
 }

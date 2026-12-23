@@ -208,7 +208,7 @@ export class Chart{
     const up=e=>{if(!pts.has(e.pointerId))return;const p=pts.get(e.pointerId);pts.delete(e.pointerId);if(pts.size<2)pinch=null;
       if(!pts.size&&start){if(!start.moved&&e.type==='pointerup'){const g=this.hit(p[0],p[1],e.pointerType==='touch'?26:16);if(g)this.onTap(g)}else{this.draw();this.onMove?.()}start=null}else if(pts.size===1&&start){const q=[...pts.values()][0];start={x:q[0],y:q[1],cam:{...this.cam},moved:true}}};
     c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);c.addEventListener('pointerleave',()=>{if(this.hovered){this.hovered=null;this.draw();this.onHover?.(null)}});
-    c.addEventListener('wheel',e=>{if(this.busy||!this.map)return;e.preventDefault();cancelAnimationFrame(this.flight);const [x,y]=local(e),w=this.toWorld(x,y),k=this.bound({...this.cam,k:this.cam.k*Math.exp(-e.deltaY*(e.ctrlKey?.01:.0016))}).k;this.cam=this.bound({k,x:w.x-(x-this.w/2)/k,y:w.y-(y-this.h/2)/k});this.draw(undefined,true);clearTimeout(this.rest);this.rest=setTimeout(()=>this.draw(),140);this.onMove?.()},{passive:false});
+    c.addEventListener('wheel',e=>{if(this.busy||!this.map)return;const [x,y]=local(e),w=this.toWorld(x,y),k=this.bound({...this.cam,k:this.cam.k*Math.exp(-e.deltaY*(e.ctrlKey?.01:.0016))}).k;if(Math.abs(k-this.cam.k)<1e-6&&!e.ctrlKey)return;/* fully zoomed out: let the page scroll */e.preventDefault();cancelAnimationFrame(this.flight);this.cam=this.bound({k,x:w.x-(x-this.w/2)/k,y:w.y-(y-this.h/2)/k});this.draw(undefined,true);clearTimeout(this.rest);this.rest=setTimeout(()=>this.draw(),140);this.onMove?.()},{passive:false});
     c.addEventListener('dblclick',e=>{if(this.busy)return;const [x,y]=local(e),w=this.toWorld(x,y);this.fly({x:w.x,y:w.y,k:this.cam.k*1.9},320)});
   }
   hit(x,y,r){let best=null,d=r;for(const p of this.map.places.values()){const [sx,sy]=this.toScreen(p),q=Math.hypot(sx-x,sy-y)-(this.inRange.has(p.g.appid)?3:0);if(q<d){d=q;best=p.g}}return best}
@@ -225,6 +225,8 @@ export class Chart{
     const x=c.getContext('2d');x.fillStyle=this.colors.deep;x.fillRect(0,0,c.width,c.height);x.scale(q,q);this.drawRelief(x,q/this.dpr);return this._plate=c;
   }
   draw(now=performance.now(),moving=this.busy){
+    // A finger scrolls the page past the whole chart, and pans once zoomed in.
+    const touch=this.isHome()?'pan-y':'none';if(this.touch!==touch){this.touch=touch;this.canvas.style.touchAction=touch}
     if(!this.map||!this.rel||!this.colors.ink)return;
     const {ctx,cam,w,h,dpr,colors:C,map}=this,k=cam.k,ox=w/2-cam.x*k,oy=h/2-cam.y*k,px=S*k;
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=C.margin;ctx.fillRect(0,0,w,h);

@@ -23,7 +23,7 @@ export default {id:'swipe',name:'Keep or pass',line:'Right to keep, left to pass
   }
   function finish(){
     if(kept.length===1)return ctx.win(kept[0]);
-    if(!kept.length){el.innerHTML='<div class="toy-end"><h3>You passed on all twelve.</h3><p>Fair enough. Want twelve more?</p><button class="sail small" type="button">Deal again</button></div>';$('button',el).onclick=ctx.again;return}
+    if(!kept.length){el.innerHTML='<div class="toy-end"><h3>You passed on all of them.</h3><p>Fair enough. Shuffle and go again?</p><button class="sail small" type="button">Deal again</button></div>';$('button',el).onclick=ctx.again;return}
     el.innerHTML=`<div class="toy-end"><h3>You kept ${kept.length}.</h3><p>Tap the one you want most, or let luck settle it.</p><div class="hand">${kept.map(g=>`<button type="button" class="pick-card" data-id="${g.appid}">${cover(g)}${stampOf(g)}<b>${esc(g.name)}</b></button>`).join('')}</div><button class="sail small" type="button" id="luck">Let luck decide</button></div>`;
     for(const b of $$('[data-id]',el))b.onclick=()=>ctx.win(core.gameById(b.dataset.id));$('#luck',el).onclick=()=>{const c=core.choose(kept);ctx.win(c.game,{chance:c.chance,from:kept.length})};
   }

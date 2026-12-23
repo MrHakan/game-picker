@@ -51,25 +51,29 @@ function render(){
   for(const i of $$('[data-switch]',node)){i.checked=tonight[i.dataset.switch];if(i.checked!==DEFAULTS[i.dataset.switch])changed++}
   at('#fineTuneNote').textContent=changed?`${changed} changed`:'risk, tier, odds';
   at('#terms').hidden=!tonight.terms.length;at('#terms').innerHTML=tonight.terms.length?'<span>Also:</span>'+tonight.terms.map((t,i)=>`<button type="button" class="chip on" data-term="${i}" aria-label="Remove ${esc(termLabel(t))}">${esc(termLabel(t))} ${icon('close')}</button>`).join(''):'';
-  const ev=db.settings.randomEvent,w=ev&&core.WEATHER[ev.type];at('#weather').hidden=!w;if(w)at('#weather').innerHTML=`<span><b>${w[0]}!</b> For the next ${ev.remaining===1?'pick':ev.remaining+' picks'}, ${w[1]}.</span><button class="btn small" type="button" data-relax="event">Ignore it</button>`;
-  const n=range.length,unknown=+tonight.critics?core.GAMES.filter(g=>core.criticScore(g)==null).length:0;
-  at('#range').innerHTML=n?`<b>${plural(n,'game')}</b> to choose from.${unknown?` ${unknown} games no critic reviewed are left out.`:''}`:'<b>Nothing fits all of that.</b> Easing one of these would help:';
+  const ev=db.settings.randomEvent,w=ev&&core.WEATHER[ev.type];at('#weather').hidden=!w;if(w)at('#weather').innerHTML=`<span><b>${w[0]}!</b> For the next ${+ev.remaining>1?+ev.remaining+' picks':'pick'}, ${w[1]}.</span><button class="btn small" type="button" data-relax="event">Ignore it</button>`;
+  const n=range.length,unknown=+tonight.critics&&tonight.risk!=='chaos'?core.pool({...tonight,critics:'0'}).filter(g=>core.criticScore(g)==null).length:0;
+  at('#range').innerHTML=n?`<b>${plural(n,'game')}</b> to choose from.${unknown?` ${unknown} more would fit but ${unknown===1?'has':'have'} no critics’ score.`:''}`:'<b>Nothing fits all of that.</b> Easing one of these would help:';
   const ways=at('#ways');ways.hidden=!!n;if(n)return;const list=core.relaxations().slice(0,4);
   ways.innerHTML=list.length?list.map(([k,c])=>`<button type="button" class="btn small" data-relax="${k}">Drop ${k.startsWith('term:')?'“'+esc(termLabel(tonight.terms[+k.slice(5)]))+'”':RULE_NAMES[k]||k} <small>${plural(c,'game')}</small></button>`).join(''):'<button type="button" class="btn small" data-relax="all">Reset everything</button>';
 }
 export let range=core.pool();
 export function refresh(){core.saveTonight();range=core.pool();render();bus.dispatchEvent(new Event('range'))}
 
-node.addEventListener('change',e=>{const k=e.target.dataset.key,s=e.target.dataset.switch;if(k)tonight[k]=e.target.value;else if(s)tonight[s]=e.target.checked;else return;at('#askNote').hidden=true;refresh()});
+node.addEventListener('change',e=>{const k=e.target.dataset.key,s=e.target.dataset.switch;if(k){tonight[k]=e.target.value;if(tonight.typed)delete tonight.typed[k]}else if(s)tonight[s]=e.target.checked;else return;at('#askNote').hidden=true;refresh()});
 node.addEventListener('click',e=>{
   const t=e.target.closest('[data-term]'),r=e.target.closest('[data-relax]');
-  if(t){tonight.terms.splice(+t.dataset.term,1);refresh()}
+  if(t){tonight.terms.splice(+t.dataset.term,1);refresh();($('[data-term]',node)||at('#ask')).focus({preventScroll:true})}
   if(r){r.dataset.relax==='all'?core.resetTonight():core.relax(r.dataset.relax);refresh()}
 });
 at('#resetAll').onclick=()=>{const d=tonight.deck;core.resetTonight();tonight.deck=d;at('#ask').value='';at('#askNote').hidden=true;refresh();toast('Everything is back to normal')};
 at('#askForm').addEventListener('submit',e=>{
   e.preventDefault();const text=at('#ask').value.trim();if(!text)return;at('#ask').blur();const r=parse(text),said=Object.keys(r.set).length+r.terms.length;
-  if(said){Object.assign(tonight,{time:'any',mood:'any',energy:'normal',company:'any',risk:'balanced',special:'none',favs:false,pins:false},r.set);tonight.terms=r.terms;if(r.terms.some(t=>t.type==='like')&&!r.set.play)tonight.play='under10'}
+  if(said){
+    // Settings that outlast the evening go back to what they were before the previous request.
+    Object.assign(tonight,tonight.typed||{},{typed:null});if(r.terms.some(t=>t.type==='like'&&!t.not)&&!r.set.play)r.set.play='under10';
+    const before={};for(const k of ['play','rating','critics','device'])if(k in r.set)before[k]=tonight[k];if(Object.keys(before).length)tonight.typed=before;
+    Object.assign(tonight,{time:'any',mood:'any',energy:'normal',company:'any',risk:'balanced',special:'none',favs:false,pins:false},r.set);tonight.terms=r.terms}
   refresh();const n=at('#askNote');n.textContent=!said?'None of that matches a mood, a Steam tag or a game you own. Try words like “cozy”, “pirates”, “an hour” or “like Terraria”.':r.unknown.length?`Left out ${r.unknown.map(u=>`“${u}”`).join(', ')}: no mood or Steam tag by that name.`:'';n.hidden=!n.textContent;
 });
 at('#fineTune').open=core.load('sbpFineTune',false);at('#fineTune').addEventListener('toggle',e=>core.save('sbpFineTune',e.target.open));

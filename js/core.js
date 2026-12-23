@@ -31,7 +31,8 @@ export const saveSettings=()=>save('gpSettings',db.settings);
 
 /* ---------- Tonight: the sentence and the fine-tuning under it ---------- */
 export const DEFAULTS={time:'any',mood:'any',energy:'normal',device:'any',company:'any',play:'under2',rating:'80',critics:'0',deck:'tonight',
-  risk:'balanced',special:'none',tier:'all',size:'20',recent:'10',cooldown:'7',weighted:true,favs:false,pins:false,noReroll:false,terms:[]};
+  risk:'balanced',special:'none',tier:'all',size:'20',recent:'10',cooldown:'7',weighted:true,favs:false,pins:false,noReroll:false,terms:[],typed:null};
+// typed: what a typed request changed among the lasting settings, as {setting: value before it}. It ends with the request.
 const LASTING=['device','play','rating','critics','size','recent','cooldown','weighted']; // the rest is about tonight and expires
 export function loadTonight(now=Date.now()){
   const saved=load('sbpTonight',null),out={...DEFAULTS,terms:[]};
@@ -44,6 +45,7 @@ export function loadTonight(now=Date.now()){
   }
   const fresh=now-(saved.at||0)<12*3600000;
   for(const k of Object.keys(DEFAULTS))if(k in saved&&(fresh||LASTING.includes(k)))out[k]=saved[k];
+  if(!fresh)Object.assign(out,saved.typed||{});
   return out;
 }
 export const tonight=loadTonight();
@@ -63,6 +65,8 @@ const WORDS={
   explore:['skyrim','oblivion','fallout','no man','subnautica','outer wilds','witcher','elden ring','kenshi','astroneer','sea of thieves','tomb raider','assassin','horizon','dying light','stalker','metro','dragon age','kingdom come'],
   multi:['team fortress','pubg','mordhau','arc raiders','paladins','sea of thieves','brawlhalla','warframe','battlefield','marvel rivals','deep rock','r.e.p.o.','stick fight','town of salem','left 4 dead','payday','helldivers','rocket league','counter-strike','terraria','deadlock']
 };
+/* Listed with a single-player mode on Steam, but no use without a connection: Brawlhalla, Warframe, Battlefield 6, Counter-Strike Nexon. */
+const ONLINE_ONLY=new Set([291550,230410,2807960,273110]);
 const LONGFORM=[...WORDS.strategy,...WORDS.story,...WORDS.explore,'path of exile','elder scrolls','divinity','baldur','persona'];
 const QUICK=[...WORDS.brainoff,...WORDS.sweat,'portal','half-life','brawlhalla','stick fight','town of salem','left 4 dead','r.e.p.o.'];
 const has=(name,list)=>list.some(x=>name.includes(x));
@@ -79,7 +83,7 @@ export function info(g){
   if(['Horror','Survival Horror','Psychological Horror'].some(t=>steam.has(t)))moods.add('horror');
   const session=has(n,QUICK)?'quick':has(n,LONGFORM)?'long':(g.s||'medium');
   const age=(g.hours<1?25:0)+(g.appid<600000?18:g.appid<1200000?8:0)+(g.rating>=85?6:0);
-  c={moods,steam,session,age,mpOnly:g.mp===2||has(n,WORDS.multi)};INFO.set(g.appid,c);return c;
+  c={moods,steam,session,age,mpOnly:g.mp===2||ONLINE_ONLY.has(g.appid)};INFO.set(g.appid,c);return c;
 }
 export const SESSION_TEXT={quick:'short sessions',medium:'an hour or two',long:'long sittings'};
 
@@ -137,11 +141,12 @@ function termMatch(g,t){
 }
 /* Every rule as [key, test]. relaxations() switches them off one at a time to explain an empty chart. */
 function rules(F){
-  const out=[],company=db.settings.shipMode?'solo':F.company,recent=new Set(db.history.slice(0,+F.recent||0).map(x=>x.appid));
+  const out=[],recent=new Set(db.history.slice(0,+F.recent||0).map(x=>x.appid));
   if(F.favs)out.push(['favs',g=>db.favs.has(g.appid)]);
   if(F.pins)out.push(['pins',g=>db.pins.has(g.appid)]);
-  if(company==='friends')out.push(['company',g=>info(g).moods.has('multi')]);
-  if(company==='solo')out.push([db.settings.shipMode?'ship':'company',g=>!info(g).mpOnly]);
+  if(F.company==='friends')out.push(['company',g=>info(g).moods.has('multi')]);
+  if(F.company==='solo')out.push(['company',g=>!info(g).mpOnly]);
+  if(db.settings.shipMode)out.push(['ship',g=>!info(g).mpOnly]);
   if(recent.size)out.push(['recent',g=>!recent.has(g.appid)]);
   if(db.settings.randomEvent)out.push(['event',EVENT[db.settings.randomEvent.type]||(()=>true)]);
   (F.terms||[]).forEach((t,i)=>out.push(['term:'+i,g=>termMatch(g,t)]));
@@ -168,7 +173,7 @@ export function relax(key,F=tonight){
   if(key.startsWith('term:'))F.terms.splice(+key.slice(5),1);
   else if(key==='ship'){db.settings.shipMode=false;saveSettings()}
   else if(key==='event'){db.settings.randomEvent=null;saveSettings()}
-  else F[key]={play:'all',rating:'0',recent:'0',critics:'0'}[key]??DEFAULTS[key];
+  else{F[key]={play:'all',rating:'0',recent:'0',critics:'0'}[key]??DEFAULTS[key];if(F.typed)delete F.typed[key]}
 }
 
 /* ---------- Odds. One list of reasons is both the maths and the explanation. ---------- */
@@ -224,8 +229,9 @@ const listWords=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.le
 export function reasons(g,F=tonight){
   const i=info(g),out=[],h=g.hours,dodges=db.dodges[g.appid]||0;
   out.push(h===0?(statusOf(g)==='unplayed'?'You own it and have never launched it.':`Steam's snapshot says never launched, but you marked it ${STATUSES[statusOf(g)].toLowerCase()} here.`)
+    :['finished','dropped'].includes(db.statuses[g.appid])?`You marked it ${db.statuses[g.appid]} here, after ${hoursText(h)}.`
     :h<1?`You gave it ${plural(Math.max(1,Math.round(h*60)),'minute')} once and left.`
-    :h<2?'You played it for about an hour, not long enough to judge it.'
+    :h<2?`You played it for ${h.toFixed(1)} hours, not long enough to judge it.`
     :h<10?`You are ${h.toFixed(1)} hours in, so there is something to come back to.`
     :`You already have ${Math.round(h)} hours in it.`);
   if(g.rating!=null){
@@ -241,7 +247,7 @@ export function reasons(g,F=tonight){
   else{const v=closestVeteran(g);if(v)out.push(`You have ${Math.round(v.hours)} hours in ${v.name}, and this shares ${listWords(sharedTags(g,v))} with it.`)}
   if(F.time==='30'&&i.session==='quick')out.push('It works in short sessions, so half an hour is enough.');
   else if(F.time==='night'&&i.session==='long')out.push('It wants a long sitting, and you have one.');
-  else if(F.energy==='dead'&&(i.moods.has('chill')||i.moods.has('brainoff')))out.push('It will not ask much of you.');
+  else if(F.energy==='dead'&&(i.moods.has('chill')||i.moods.has('brainoff'))&&!i.moods.has('souls')&&!i.steam.has('Difficult')&&!i.steam.has('Souls-like'))out.push('It will not ask much of you.');
   if(isJailed(g))out.push(`You have turned it down ${dodges} times now.`);
   else if(db.pins.has(g.appid))out.push('You pinned it, so part of you wants this.');
   return out.slice(0,5);
@@ -251,21 +257,21 @@ export function reasons(g,F=tonight){
 const eligible=()=>GAMES.filter(g=>g.wheelEligible&&!isCooling(g));
 export const DECKS={
   tonight:['Tonight’s range',()=>pool()],
-  darlings:['Critics loved it, you never played it',()=>eligible().filter(g=>(criticScore(g)??0)>=85&&g.hours<1)],
+  darlings:['Critics loved it, you never played it',()=>eligible().filter(g=>(criticScore(g)??0)>=85&&statusOf(g)==='unplayed')],
   finish:['Started and left',()=>eligible().filter(g=>g.hours>=3&&g.hours<=35&&!['finished','dropped'].includes(statusOf(g))&&(info(g).moods.has('story')||info(g).session==='long'))],
   short:['Short sessions',()=>eligible().filter(g=>info(g).session==='quick'&&(g.rating||0)>=80&&g.hours<5)],
   coop:['Co-op with friends',()=>eligible().filter(g=>g.coop&&(g.rating||0)>=75)],
   couch:['Couch co-op',()=>eligible().filter(g=>g.coop&&(g.cm||'').includes('l'))],
   pinned:['Pinned',()=>eligible().filter(g=>db.pins.has(g.appid))],
   favs:['Favorites',()=>eligible().filter(g=>db.favs.has(g.appid))],
-  second:['Second chances (dropped)',()=>wrecks().filter(g=>g.wheelEligible)],
-  jail:['Game Jail',()=>GAMES.filter(isJailed)],
+  second:['Second chances (dropped)',()=>wrecks().filter(g=>g.wheelEligible&&!isCooling(g))],
+  jail:['Game Jail',()=>GAMES.filter(g=>isJailed(g)&&!isCooling(g))],
   dodged:['The ones you dodge',()=>eligible().filter(g=>db.dodges[g.appid]).sort((a,b)=>db.dodges[b.appid]-db.dodges[a.appid]).slice(0,16)],
   all:['The whole library',eligible]
 };
 export const deckNames=()=>[...Object.entries(DECKS).map(([k,[n]])=>[k,n]),...Object.keys(db.collections).map(c=>['c:'+c,c])];
 export function deck(id=tonight.deck){
-  if(id?.startsWith('c:'))return (db.collections[id.slice(2)]||[]).map(gameById).filter(Boolean);
+  if(id?.startsWith('c:'))return (db.collections[id.slice(2)]||[]).map(gameById).filter(g=>g&&!isCooling(g));
   return (DECKS[id]||DECKS.tonight)[1]();
 }
 
@@ -287,7 +293,8 @@ export function weatherAfterPick(){
 export const dayKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const minutesText=m=>m<60?`${Math.round(m)} min`:`${Math.floor(m/60)} h ${Math.round(m%60)} min`;
 export const activeSession=()=>load('gpActiveSession',null);
-export function startSession(g){save('gpActiveSession',{appid:g.appid,name:g.name,start:Date.now(),planned:0})}
+/* Returns the minutes logged for another game whose clock was still running, if any. */
+export function startSession(g){const a=activeSession();if(a?.appid===g.appid)return null;const logged=a?{name:a.name,minutes:stopSession()}:null;save('gpActiveSession',{appid:g.appid,name:g.name,start:Date.now(),planned:0});return logged}
 export function stopSession(){
   const a=activeSession();if(!a)return null;const end=Date.now(),minutes=Math.max(1,(end-a.start)/60000);
   db.sessions.unshift({appid:a.appid,name:a.name,start:a.start,end,minutes});db.sessions=db.sessions.slice(0,1000);save('gpSessions',db.sessions);forget('gpActiveSession');return minutes;
@@ -296,7 +303,9 @@ function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i)
 export function dailyGame(day=dayKey()){
   const kept=db.daily[day]&&gameById(db.daily[day].appid);if(kept)return kept;
   const c=GAMES.filter(g=>g.wheelEligible&&g.hours<10&&(g.rating==null||g.rating>=78)&&!['finished','dropped'].includes(statusOf(g)));
-  return c[hash(day)%Math.max(1,c.length)]||GAMES[0];
+  const g=c[hash(day)%Math.max(1,c.length)]||GAMES[0];
+  if(day===dayKey()){db.daily[day]={appid:g.appid};save('gpDaily',db.daily)} // settled for the day, whatever you mark later
+  return g;
 }
 export function completeDaily(){const k=dayKey();db.daily[k]={appid:dailyGame(k).appid,completed:true,completedAt:new Date().toISOString()};save('gpDaily',db.daily)}
 export function dailyStreak(){ // today only counts once it is done, but an unfinished today does not break the run

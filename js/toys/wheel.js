@@ -27,7 +27,8 @@ export default {id:'wheel',name:'The wheel',line:'Spin it, or give it a flick.',
   let d=null;const at=e=>{const r=box.getBoundingClientRect();return Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)};
   box.onpointerdown=e=>{if(busy||e.target.closest('button'))return;d={a:at(e),base:angle,sum:0,s:[[e.timeStamp,0]]};box.setPointerCapture(e.pointerId)};
   box.onpointermove=e=>{if(!d||busy)return;let k=at(e)-d.a;k=Math.atan2(Math.sin(k),Math.cos(k));d.a=at(e);d.sum+=k;angle=d.base+d.sum;turn();d.s.push([e.timeStamp,d.sum]);while(d.s.length>2&&e.timeStamp-d.s[0][0]>90)d.s.shift()};
-  box.onpointerup=box.onpointercancel=()=>{if(!d)return;const [a,b]=[d.s[0],d.s.at(-1)],v=(b[1]-a[1])/Math.max(1,b[0]-a[0]);d=null;if(Math.abs(v)>.004)spin(Math.sign(v));else paint()};
+  box.onpointerup=e=>{if(!d)return;const [a,b]=[d.s[0],d.s.at(-1)],v=e.timeStamp-b[0]>80?0:(b[1]-a[1])/Math.max(1,b[0]-a[0]);d=null;if(Math.abs(v)>.004)spin(Math.sign(v));else paint()};
+  box.onpointercancel=()=>{d=null;paint()}; // the browser took the finger for scrolling the page
   deal();document.fonts?.ready.then(()=>!dead&&paint());ctx.key=k=>k===' '&&spin();
   return()=>{dead=true};
 }};

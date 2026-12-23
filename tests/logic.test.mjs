@@ -38,7 +38,21 @@ test('typed requests become filters',()=>{
     ['cyberpunk fps but not multiplayer',{company:'solo'},['Cyberpunk','FPS']],
     ['pirates',{},['Pirates']],
     ['critically acclaimed strategy',{critics:'85',mood:'strategy'},[]],
-    ['30 minutes, roguelite',{time:'30'},['Rogue-lite']]
+    ['30 minutes, roguelite',{time:'30'},['Rogue-lite']],
+    ["I don't want horror",{},['!horror']],
+    ['no horror with friends',{company:'friends'},['!horror']],
+    ['no first person shooters',{},['!First-Person','!Shooter']],
+    ['I feel like survival',{},['Survival']],
+    ['I would like a story game',{mood:'story'},[]],
+    ['deck-building roguelike',{},['Deckbuilding','Rogue-like']],
+    ['long day',{energy:'dead'},[]],
+    ['something short, under 5 hours',{time:'60'},[]],
+    ['20+ hour rpg',{time:'night'},['RPG']],
+    ['critics 85+',{critics:'85'},[]],
+    ['kısa korku oyunu',{time:'60',mood:'horror'},[]],
+    ['Terraria gibi, yorgunum',{energy:'dead'},['like']],
+    ['korku olmasın, zombili',{},['!horror','Zombies']],
+    ['arkadaşlarla yarım saat komik bir şey',{company:'friends',time:'30'},['Funny']]
   ];
   for(const [text,set,terms] of cases){const r=parse(text);assert.deepEqual(r.set,set,text);assert.deepEqual(r.terms.map(t=>t.type==='like'?'like':(t.not?'!':'')+t.id),terms,text);assert.deepEqual(r.unknown,[],text)}
   assert.deepEqual(parse('spicy horror').unknown,['spicy']);
@@ -54,6 +68,20 @@ test('critics: no IGN, sane scores, honest averages',()=>{
 });
 test('every deck is made of games you can pick',()=>{
   for(const [id] of core.deckNames())for(const g of core.deck(id))assert.ok(g?.appid,id);
-  assert.ok(core.deck('darlings').every(g=>core.criticScore(g)>=85&&g.hours<1));assert.ok(core.deck('couch').length<core.deck('coop').length+60);
+  assert.ok(core.deck('darlings').every(g=>core.criticScore(g)>=85));assert.ok(core.deck('couch').length<core.deck('coop').length+60);
 });
 test('art paths are complete',()=>{for(const g of core.GAMES){const p=core.poster(g);assert.ok(p===null||/^https:.*[.](jpg|png)$/.test(p),g.name)}});
+test('a typed request only lasts until the next one, and at-sea mode keeps the company you asked for',()=>{
+  core.db.settings.shipMode=true;for(const g of core.pool(F({company:'friends'})))assert.ok(core.info(g).moods.has('multi')&&!core.info(g).mpOnly,g.name);core.db.settings.shipMode=false;
+  store.set('sbpTonight',JSON.stringify({...core.DEFAULTS,play:'unplayed',critics:'85',mood:'horror',typed:{play:'under5',critics:'0'},at:Date.now()-13*3600000}));
+  const t=core.loadTonight();assert.deepEqual([t.play,t.critics,t.mood,t.typed],['under5','0','any',null]);store.delete('sbpTonight');
+});
+test('nothing false is said about how much you played',()=>{
+  for(const g of core.deck('darlings'))assert.equal(g.hours,0,g.name);
+  for(const g of core.GAMES.filter(g=>g.hours>=1&&g.hours<2))assert.match(core.reasons(g,F()).join(' '),new RegExp(g.hours.toFixed(1).replace('.','[.]')),g.name);
+  for(const g of core.GAMES)if(core.info(g).steam.has('Difficult'))assert.ok(!core.reasons(g,F({energy:'dead'})).some(r=>/not ask much/.test(r)),g.name);
+});
+test('today’s game stays put and a second clock saves the first',()=>{
+  const day=core.dailyGame();core.setStatus(core.GAMES.find(g=>g.hours<10&&g.rating>90&&g!==day),'finished');assert.equal(core.dailyGame(),day);
+  const [a,b]=core.GAMES;core.startSession(a);assert.equal(core.startSession(a),null);assert.equal(core.startSession(b).name,a.name);assert.equal(core.db.sessions[0].appid,a.appid);assert.equal(core.activeSession().appid,b.appid);
+});

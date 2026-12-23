@@ -23,8 +23,8 @@ export default {id:'mind',name:'Mind reader',line:'Up to seven questions. Then i
   async function answer(a,v){if(busy||dead)return;busy=true;v?pop(v>0?1.2:.8):swish();if(v)for(const [g,x] of w)w.set(g,x*(a.f(g)===(v>0)?1:.12));shade();await wait(calm()?0:420);next()}
   function guess(){
     const r=ranked().slice(0,3);if(!r.length)return ctx.again();const g=core.choose(r.map(x=>x[0])).game,sure=Math.round(100*Math.min(.97,.45+(w.get(g)/total())*1.5));good();
-    el.innerHTML=`<div class="mind"><p class="toy-note">${n} question${n===1?'':'s'} later</p><h3 class="mind-q">You want ${esc(g.name)}.</h3><div class="mind-guess">${cover(g,'',true)}${stampOf(g)}</div><p class="toy-note">${sure}% sure. ${sure>75?'Do not argue.':'Prove me wrong.'}</p><div class="mind-a"><button class="sail" type="button" id="yes">That’s the one</button><button class="btn" type="button" id="no">No, guess again</button></div></div>`;
-    $('#yes',el).onclick=()=>ctx.win(g);$('#no',el).onclick=()=>{no.add(g);w.set(g,0);if(no.size%3===0&&n<14){n-=2;next()}else guess()};
+    el.innerHTML=`<div class="mind">${n?`<p class="toy-note">${n} question${n===1?'':'s'} later</p>`:''}<h3 class="mind-q">You want ${esc(g.name)}.</h3><div class="mind-guess">${cover(g,'',true)}${stampOf(g)}</div><p class="toy-note">${sure}% sure. ${sure>75?'Do not argue.':'Prove me wrong.'}</p><div class="mind-a"><button class="sail" type="button" id="yes">That’s the one</button><button class="btn" type="button" id="no">No, guess again</button></div></div>`;
+    $('#yes',el).onclick=()=>ctx.win(g);$('#no',el).onclick=()=>{no.add(g);w.set(g,0);if(no.size%3===0&&n<14){n=Math.max(0,n-2);next()}else guess()};
   }
   next();ctx.key=k=>{const b=$(`[data-a="${{y:1,ArrowRight:1,n:-1,ArrowLeft:-1,ArrowDown:0}[k]}"]`,el);if(b){b.click();return true}};
   return()=>{dead=true};

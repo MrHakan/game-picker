@@ -14,7 +14,7 @@ There is no backend and no Steam login. Everything it learns stays in the browse
 ## Choosing
 
 Start by saying what you feel like. Type it ("short co-op horror, never played", "something like
-Hollow Knight", "critically acclaimed strategy") or tap the words in the sentence. The wall of
+Hollow Knight", "critically acclaimed strategy", or Turkish: "kısa korku oyunu") or tap the words in the sentence. The wall of
 covers follows along. Then press **Just pick one**, or make it a game:
 
 | Toy | How it picks |
@@ -43,10 +43,10 @@ any one of them.
 - With three or more outlets, the score is their plain average.
 - With fewer, it leans on the OpenCritic and Metacritic averages.
 - IGN and user reviews are left out. (Metacritic and OpenCritic do count IGN in their own averages.)
-- For a remaster without its own reviews, the page says that the outlets reviewed the original.
+- For a remaster or collection, the page says so when the outlets reviewed the original, and uses the new release's own averages if there are any.
 
-About 630 of the 980 games have a score, and 400 of them have three or more outlets. The rest were
-never reviewed by anyone on the list, and the site says so instead of guessing.
+About NSCORE of the 980 games have a score, and NFULL of them have three or more outlets. For the rest
+the script found no reviews, and the site says so instead of guessing.
 
 ## The rest
 
@@ -88,7 +88,7 @@ STEAM_API_KEY=your-key python3 tools/update_library.py --steam-api --fetch
 python3 tools/update_critics.py
 ```
 
-`update_critics.py` only looks up games it has not seen. `--all` starts over, which takes a while
+`update_critics.py` only looks up games it has not seen, plus any whose last lookup failed. `--all` starts over, which takes a while
 because Wikipedia limits how fast it can be read.
 
 ### From a SteamDB page

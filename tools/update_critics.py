@@ -8,12 +8,15 @@
 Where it comes from:
 
 * Scores from individual magazines and sites: the review table of each game's English
-  Wikipedia article, found through the Steam ID on Wikidata.
+  Wikipedia article, found through the Steam ID on Wikidata. When Wikidata does not know the
+  Steam ID, an article with the game's name is used, but only if its infobox names the same
+  developer or publisher as Steam does.
 * OpenCritic and Metacritic averages: Wikidata, that same table, and Steam's store page.
 * Descriptions, screenshots and cover art paths: Steam's public store service.
 
 IGN is left out on purpose, and so are user scores and shops. OUTLETS below is the whole list
-of outlets that count. Results are cached in tools/critics-meta.json.
+of outlets that count. Results are cached in tools/critics-meta.json. A game whose lookup
+failed halfway is marked "retry" there and looked up again on the next run.
 
 Writes critics.js (scores and art paths, loaded with the page) and about.json (descriptions
 and screenshots, loaded when they are first needed).
@@ -47,7 +50,11 @@ OUTLETS = {
 }
 ALIASES = {'G4': 'XPlay'}  # not PCG: that is the German PC Games, not PC Gamer
 # A Steam game whose article redirects to another one only borrows its reviews when it is the same game again.
-REISSUE = re.compile(r'\b(HD|Remaster(ed)?|Definitive|Enhanced|Complete|Collector|Director.?s Cut|GOTY|Game of the Year|Anniversary|Legacy|Edition|2013)\b', re.I)
+REISSUE = re.compile(r'\b(HD|Remaster(ed)?|Definitive|Enhanced|Complete|Collector|Director.?s Cut|GOTY|Game of the Year|Anniversary|Legacy|Edition|Connected|Redux|Deluxe|Gold|Ultimate|Special|2013)\b', re.I)
+# Collections and remasters that Wikidata links straight to the original's article: Shenmue I & II,
+# Metal Gear Solid 3 (Master Collection), Arma: Cold War Assault Remastered.
+BORROWED = {'758330', '2131650', '65790'}
+WINDOWS = {'Q1406', 'Q16338'}  # Microsoft Windows, personal computer
 # Outlets that articles spell out in the table's free rows ("rev1 = [[The Guardian]]").
 BY_NAME = {n.lower(): k for k, n in OUTLETS.items()} | {
     'guardian': 'TG', 'gamesradar': 'GRadar', 'the daily telegraph': 'TELE', 'daily telegraph': 'TELE', '1up': '1UP',
@@ -66,7 +73,7 @@ def fetch(url, data=None, tries=9):
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
-            if e.code not in (429, 500, 502, 503):
+            if e.code not in (429, 500, 502, 503, 504):
                 return None
             time.sleep(min(90, max(int(e.headers.get('Retry-After') or 0), 6 * (n + 1))))
         except (OSError, ValueError):
@@ -151,7 +158,11 @@ def pc_part(v):
 def score(v):
     """'(PC) 9/10' -> ('9/10', 90)."""
     s = re.sub(r'^\s*(?:\([^)]*\)|[A-Z0-9/ ]{2,12}:)\s*', '', pc_part(plain(v)))
-    s = re.sub(r'\(\s*[\d.]+(?:\s*,\s*[\d.]+)+\s*\)', '', s)  # Famitsu's four reviewers
+    s = re.sub(r'\(\s*[\d.]+(?:\s*,\s*[\d.]+)+\s*\)', '', s)  # Famitsu's four reviewers, after their sum
+    four = re.match(r'\s*(\d+)/10\s*,\s*(\d+)/10\s*,\s*(\d+)/10\s*,\s*(\d+)/10', s)  # or without it
+    if four:
+        total = sum(int(x) for x in four.groups())
+        return f'{total}/40', round(total / 40 * 100)
     m = re.search(r'(\d+(?:\.\d+)?)\s*(?:/|out of)\s*(\d+)', s)
     if m and 0 < float(m[2]) <= 100 and float(m[1]) <= float(m[2]):
         return f'{m[1]}/{m[2]}', round(float(m[1]) / float(m[2]) * 100)
@@ -172,7 +183,31 @@ def by_platform(params, key):
     return next((v for k, v in params.items() if k.startswith(key + '_')), None)
 
 
-def read_reviews(wikitext):
+def aggregate(params, key, name, reissue):
+    """An average from the table as (number, is it a percentage of recommendations, is it the PC version's).
+    Rows can hold averages of several editions, each with its label in italics. Other editions are skipped,
+    and a reissue only takes an average that carries its own label."""
+    v = by_platform(params, key)
+    if not v:
+        return None
+    parts = []
+    for part in re.split(r'<br\s*/?>|\n|\|(?=\s*\()', v):
+        label = re.search(r"\(\s*''+\s*([^'()]+?)\s*''+\s*\)", part)
+        edition = label and not re.search(r'\b(PC|WIN|Windows)\b', label[1])
+        if (edition and label[1].lower() not in name.lower()) or (reissue and not edition):
+            continue
+        parts.append(part)
+    text = plain('<br>'.join(parts))
+    best = pc_part(text)
+    m = re.search(r'(\d{1,3})\s*(/\s*100|%)?', re.sub(r'^\s*\([^)]*\)', '', best))
+    if not m or not 5 < int(m[1]) <= 100:
+        return None
+    pc = bool(re.search(r'\b(PC|WIN|Windows)\b', best)) or key + '_PC' in params or key + '_WIN' in params
+    return int(m[1]), m[2] == '%' or 'recommend' in v, pc
+
+
+def read_reviews(wikitext, name='', reissue=False):
+    """{'s': {outlet: [text, 0-100]}, 'mc'/'oc': (number, is_pc), 'rec': (number, is_pc)}"""
     p, out = review_table(wikitext), {}
     for code in [*OUTLETS, *ALIASES]:
         v = by_platform(p, code)
@@ -180,18 +215,42 @@ def read_reviews(wikitext):
         if got:
             out.setdefault(ALIASES.get(code, code), got)
     for n in range(1, 13):
-        name, v = p.get(f'rev{n}'), by_platform(p, f'rev{n}Score')
-        code = name and BY_NAME.get(re.sub(r'\s*\(.*$', '', plain(name)).strip(' ;').lower())
+        outlet = p.get(f'rev{n}')
+        # Tables split by platform write rev2_PC = 7/10 instead of rev2Score.
+        v = by_platform(p, f'rev{n}Score') or next((p[k] for k in (f'rev{n}_PC', f'rev{n}_WIN') if k in p), None) \
+            or next((x for k, x in p.items() if k.startswith(f'rev{n}_')), None)
+        code = outlet and BY_NAME.get(re.sub(r'\s*\(.*$', '', plain(outlet)).strip(' ;').lower())
         got = code and v and score(v)
         if got:
             out.setdefault(code, got)
     r = {'s': {k: list(v) for k, v in out.items()}}
-    for key, code in (('mc', 'MC'), ('oc', 'OC')):
-        v = by_platform(p, code)
-        m = v and re.search(r'(\d{1,3})\s*(/\s*100|%)?', re.sub(r'^\s*\([^)]*\)', '', pc_part(plain(v))))
-        if m and 5 < int(m[1]) <= 100:
-            r['rec' if key == 'oc' and (m[2] == '%' or 'recommend' in v) else key] = int(m[1])
+    mc, oc = aggregate(p, 'MC', name, reissue), aggregate(p, 'OC', name, reissue)
+    if mc and not mc[1]:
+        r['mc'] = (mc[0], mc[2])
+    if oc:
+        r['rec' if oc[1] else 'oc'] = (oc[0], oc[2])
     return r
+
+
+def norm(title):
+    """A title without edition words, brackets and punctuation, for comparing."""
+    return re.sub(r'[^a-z0-9]+', ' ', re.sub(r'\s*\(.*?\)', '', title.lower().replace('™', '').replace('®', '').replace('&', 'and')).replace("'", '').replace('’', '')).strip()
+
+
+def base_name(name):
+    """'Horizon Zero Dawn Complete Edition' -> 'Horizon Zero Dawn'"""
+    name = re.sub(r'[™®©]', '', name).strip()
+    cut = re.sub(r'\s*[-:–(]?\s*\b(the )?((\d+th )?anniversary|definitive|complete|enhanced|deluxe|gold|ultimate|special|legacy|legendary|remastered|goty|game of the year|director.?s cut|collector.?s|hd)\b.*$', '', name, flags=re.I).strip(' -:–')
+    return cut if len(cut) > 2 else name
+
+
+def made_by_same(wikitext, makers):
+    """Does the infobox name the developer or publisher that Steam names?"""
+    box = re.search(r'\{\{\s*Infobox video game.*?(?=\n\}\})', wikitext, re.S | re.I)
+    text = norm(re.sub(r'\[\[(?:[^|\]]*\|)?([^\]]*)\]\]', r'\1', ' '.join(re.findall(r'\|\s*(?:developer|publisher)\s*=(.*?)(?=\n\s*\|)', box[0], re.S)))) if box else ''
+    drop = r'\b(inc|llc|ltd|co|corp|corporation|gmbh|ab|sa|srl|games|game|studios?|entertainment|interactive|software|productions?|publishing|digital|the|limited|europe)\b'
+    words = [re.sub(r'\s+', ' ', re.sub(drop, '', norm(m))).strip() for m in makers]
+    return any(len(w) > 2 and re.search(r'\b' + re.escape(w) + r'\b', text) for w in words)
 
 
 def same_game(name, title, article):
@@ -203,47 +262,59 @@ def same_game(name, title, article):
 
 
 # ---------- Sources ----------
-def wikidata(ids):
-    articles, scores = {}, {}
+def wikidata(ids, names):
+    """Articles and averages per Steam ID, and the IDs that got an answer at all."""
+    found, scores, answered = {}, {}, set()
     for part in chunks(ids, 300):
         values = ' '.join(f'"{i}"' for i in part)
         q = f'''SELECT ?s ?a ?score ?by ?platform WHERE {{ VALUES ?s {{{values}}} ?i wdt:P1733 ?s .
           OPTIONAL {{ ?a schema:about ?i; schema:isPartOf <https://en.wikipedia.org/> }}
           OPTIONAL {{ ?i p:P444 ?st . ?st ps:P444 ?score ; pq:P447 ?by . OPTIONAL {{ ?st pq:P400 ?platform }} }} }}'''
         d = fetch('https://query.wikidata.org/sparql', urllib.parse.urlencode({'query': q}).encode())
+        if d is not None:
+            answered.update(part)
         for b in (d or {}).get('results', {}).get('bindings', []):
             appid, get = b['s']['value'], lambda k: b.get(k, {}).get('value', '')
             if get('a'):
-                articles[appid] = urllib.parse.unquote(get('a').split('/wiki/')[1]).replace('_', ' ')
+                found.setdefault(appid, set()).add(urllib.parse.unquote(get('a').split('/wiki/')[1]).replace('_', ' '))
             by = get('by').split('/')[-1]
             if by in (OPENCRITIC, METACRITIC) or by in WIKIDATA_OUTLETS:
-                scores.setdefault(appid, []).append((by, get('score'), get('platform').endswith('/Q1406')))  # Q1406: Windows
+                scores.setdefault(appid, []).append((by, get('score'), get('platform').split('/')[-1] in WINDOWS))
         time.sleep(1)
+    # Two items can carry one Steam ID (Grand Theft Auto V and Online): the longest title that starts the game's name wins.
+    articles = {i: max(sorted(t), key=lambda x: len(norm(x)) if (norm(names[i]) + ' ').startswith(norm(x) + ' ') else 0) for i, t in found.items()}
     out = {}
     for appid, rows in scores.items():
-        r = out[appid] = {'s': {}}
+        r = out[appid] = {'s': {}, 'pc': set()}
         for by, value, windows in sorted(rows, key=lambda x: x[2]):  # Windows last, so it wins
             got = score(value)
             if not got:
                 continue
-            if by == OPENCRITIC:
-                r['rec' if value.strip().endswith('%') else 'oc'] = got[1]
-            elif by == METACRITIC:
-                if '/100' in value:
-                    r['mc'] = got[1]
+            key = ('rec' if value.strip().endswith('%') else 'oc') if by == OPENCRITIC else 'mc' if by == METACRITIC else None
+            if key == 'mc' and '/100' not in value:
+                continue
+            if key:
+                r[key] = got[1]
+                if windows:
+                    r['pc'].add(key)
             else:
                 r['s'][WIKIDATA_OUTLETS[by]] = list(got)
-    return articles, out
+    return articles, out, answered
 
 
 def wikipedia(titles, each):
-    """Calls each(title, wikitext). Wikipedia asks for patience, so this waits as long as it is told to."""
+    """Calls each(title, wikitext, article). Wikipedia asks for patience, so this waits as long as it is told to.
+    Returns the titles that got an answer, article or not."""
+    answered = set()
     for part in chunks(titles, 25):
         d = fetch('https://en.wikipedia.org/w/api.php', urllib.parse.urlencode({
             'action': 'query', 'prop': 'revisions', 'rvprop': 'content', 'rvslots': 'main', 'format': 'json',
             'formatversion': 2, 'redirects': 1, 'titles': '|'.join(part)}).encode())
-        read_pages((d or {}).get('query') or {}, part, each)
+        if d and 'query' in d:
+            answered.update(part)
+            read_pages(d['query'], part, each)
         time.sleep(4)
+    return answered
 
 
 def read_pages(query, asked, each):
@@ -265,21 +336,27 @@ def read_pages(query, asked, each):
 
 
 def steam_items(ids):
-    out = {}
+    out, answered = {}, set()
     for part in chunks(ids, 50):
         q = {'ids': [{'appid': int(i)} for i in part], 'context': {'language': 'english', 'country_code': 'US', 'steam_realm': 1},
              'data_request': {'include_basic_info': True, 'include_screenshots': True, 'include_assets': True}}
         d = fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=' + urllib.parse.quote(json.dumps(q)))
+        if d is not None:
+            answered.update(part)
         for item in ((d or {}).get('response') or {}).get('store_items', []):
             if item.get('success') == 1:
                 out[str(item['appid'])] = read_item(item)
         time.sleep(.5)
-    return out
+    return out, answered
 
 
 def read_item(item):
     a, r = item.get('assets') or {}, {}
-    desc = re.sub(r'\s+', ' ', (item.get('basic_info') or {}).get('short_description') or '').strip()
+    info = item.get('basic_info') or {}
+    desc = re.sub(r'\s+', ' ', info.get('short_description') or '').strip()
+    makers = sorted({m['name'] for k in ('developers', 'publishers') for m in info.get(k) or [] if m.get('name')})
+    if makers:
+        r['by'] = makers
     if desc:
         r['d'] = desc
     shots = [re.search(r'(ss_[0-9a-f]+|[0-9a-f]{40}/ss_[0-9a-f]+)\.jpg', s.get('filename', '')) for s in (item.get('screenshots') or {}).get('all_ages_screenshots', [])]
@@ -295,10 +372,12 @@ def read_item(item):
 def steam_metacritic(ids, meta):
     for i in ids:
         d = fetch(f'https://store.steampowered.com/api/appdetails?appids={i}&filters=metacritic', tries=4)
-        data = ((d or {}).get(i) or {}).get('data')
+        if d is None:
+            meta[i]['retry'] = 1
+            continue
+        data = (d.get(i) or {}).get('data')
         if isinstance(data, dict) and (data.get('metacritic') or {}).get('score'):
             meta[i]['mc'] = data['metacritic']['score']
-        meta[i]['steam_mc'] = 1
         time.sleep(1.55)
 
 
@@ -350,6 +429,59 @@ def save(meta):
         f.write('{\n' + ',\n'.join(f'{json.dumps(k)}:{json.dumps(v, ensure_ascii=False, separators=(",", ":"), sort_keys=True)}' for k, v in sorted(meta.items(), key=lambda x: int(x[0]))) + '\n}\n')
 
 
+def update(meta, todo, names):
+    items, steam_ok = steam_items(todo)
+    articles, averages, wikidata_ok = wikidata(todo, names)
+    guesses = {}
+    for i in todo:
+        old = meta.get(i) or {}
+        m = {**{k: old[k] for k in ('d', 'shots', 'p', 'h', 'by') if k in old}, **items.get(i, {}), 's': {}}
+        if i in wikidata_ok:
+            m.update({k: v for k, v in averages.get(i, {}).items() if k != 'pc'}, s=dict(averages.get(i, {}).get('s', {})))
+        else:
+            m.update({k: old[k] for k in ('s', 'mc', 'oc', 'rec', 'w', 'of') if k in old})
+        if i in articles:
+            m['w'] = articles[i]
+        elif i in wikidata_ok and m.get('by'):
+            base = base_name(names[i])
+            guesses[i] = [t for t in dict.fromkeys([re.sub(r'[™®©]', '', names[i]).strip(), base, base + ' (video game)']) if not re.search(r'[\[\]{}|#<>]', t)]
+        if i not in steam_ok or i not in wikidata_ok:
+            m['retry'] = 1
+        meta[i] = {'old': old, **m}
+    wanted = {}
+    for i in todo:
+        for t in [articles[i]] if i in articles else guesses.get(i, []):
+            wanted.setdefault(t, []).append(i)
+
+    def add(title, text, article):
+        for i in wanted[title]:
+            m, name, linked = meta[i], names[i], i in articles
+            if linked and not same_game(name, title, article):
+                continue
+            if not linked:  # found by name only: the names must agree, and so must the makers
+                if m.get('w') or norm(article) not in (norm(name), norm(base_name(name))) or not review_table(text) or not made_by_same(text, m['by']):
+                    continue
+                m['w'] = article
+            again = i in BORROWED or (article.lower() != title.lower() if linked else norm(article) != norm(name))
+            r = read_reviews(text, name, again)
+            if again and r['s']:
+                m['of'] = article  # the outlets reviewed the original
+            m['s'] = {**m['s'], **r['s']}
+            for k in ('mc', 'oc', 'rec'):
+                # The article's PC score beats an average that Wikidata does not tie to Windows.
+                if k in r and (k not in m or (r[k][1] and k not in averages.get(i, {}).get('pc', ()))):
+                    m[k] = r[k][0]
+
+    answered = wikipedia(sorted(wanted), add) if wanted else set()
+    for i in todo:
+        old = meta[i].pop('old')
+        if i in articles and articles[i] not in answered or any(t not in answered for t in guesses.get(i, [])):
+            meta[i]['retry'] = 1
+            if old.get('s') and len(old['s']) > len(meta[i]['s']):  # keep what is known until there is an answer
+                meta[i].update({k: old[k] for k in ('s', 'w', 'of', 'mc', 'oc', 'rec') if k in old})
+    steam_metacritic([i for i in todo if 'mc' not in meta[i] and (critic_score(meta[i])[0] is None or meta[i].get('of'))], meta)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--all', action='store_true', help='Look every game up again')
@@ -360,33 +492,14 @@ def main():
     ids = list(names)
     meta = json.load(open(CACHE, encoding='utf-8')) if os.path.exists(CACHE) else {}
     if not args.offline:
-        todo = ids if args.all else [i for i in ids if i not in meta]
+        todo = ids if args.all else [i for i in ids if i not in meta or meta[i].get('retry')]
         print(f'Looking up {len(todo)} games')
         if todo:
-            items = steam_items(todo)
-            articles, scores = wikidata(todo)
-            for i in todo:
-                meta[i] = {**(meta.get(i) or {}), **items.get(i, {}), **scores.get(i, {'s': (meta.get(i) or {}).get('s', {})})}
-                if i in articles:
-                    meta[i]['w'] = articles[i]
-            wanted = {}
-            for i in todo:
-                if i in articles:
-                    wanted.setdefault(articles[i], []).append(i)
-
-            def add(title, text, article):
-                r = read_reviews(text)
-                for i in wanted[title]:
-                    if not same_game(names[i], title, article):
-                        continue
-                    if article.lower() != title.lower():
-                        meta[i]['of'] = article
-                    meta[i]['s'] = {**meta[i].get('s', {}), **r['s']}
-                    for k, v in r.items():
-                        meta[i].setdefault(k, v)
-            wikipedia(sorted(wanted), add)
-            steam_metacritic([i for i in todo if critic_score(meta[i])[0] is None and not meta[i].get('steam_mc')], meta)
+            update(meta, todo, names)
             save(meta)
+            again = [names[i] for i in todo if meta[i].get('retry')]
+            if again:
+                print(f'{len(again)} games got no full answer and will be looked up again next time: ' + ', '.join(again[:10]))
     write(meta, ids)
 
 

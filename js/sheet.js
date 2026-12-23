@@ -1,11 +1,11 @@
 // The page for one game. After a pick it opens as the big reveal; otherwise it is just a closer look.
 import * as core from './core.js';
 import {TIERS,MOODS,STATUSES,OUTLETS,db,tonight} from './core.js';
-import {$,esc,plural,toast,art,cover,icon,stamp,confetti,calm,picture,drawCover} from './ui.js';
+import {$,esc,plural,toast,art,cover,icon,stamp,confetti,calm,picture,drawCover,keepFocus} from './ui.js';
 import {fanfare,bell} from './sfx.js';
 import {refresh,bus} from './tonight.js';
 
-const dialog=$('#game');let current=null,again=null;
+const dialog=$('#game'),box=$('#gameBox');let current=null,again=null;
 export const openCard=()=>current?.g||null;
 export const setAgain=f=>{again=f};
 
@@ -16,7 +16,7 @@ export function win(g,{chance,from,quiet}={}){
   const w=core.weatherAfterPick();open(g,{pick:true,chance,from});confetti();if(w)toast(`${core.WEATHER[w][0]}: ${core.WEATHER[w][1]}`);refresh();bus.dispatchEvent(new Event('state'));
 }
 export function open(g,o={}){
-  if(!g)return;current={g,...o};render();if(!dialog.open)dialog.showModal();dialog.scrollTop=0;dialog.classList.toggle('reveal',!!o.pick&&!calm());$('#game .g-name').focus?.();
+  if(!g)return;current={g,...o};$('#gameStatus').textContent='';draw();if(!dialog.open)dialog.showModal();dialog.scrollTop=0;dialog.classList.toggle('reveal',!!o.pick&&!calm());$('#game .g-name').focus?.();
   if(!calm())countUp();more(g);
 }
 export function close(){if(dialog.open)dialog.close()}
@@ -26,23 +26,24 @@ dialog.addEventListener('click',e=>{if(e.target===dialog)close()});
 function countUp(){const s=$('.g-critics .stamp.big',dialog);if(!s)return;const end=+$('b',s).textContent,t0=performance.now()+(current.pick?650:0);(function f(now){const t=Math.min(1,Math.max(0,(now-t0)/900)),v=Math.round(end*(1-(1-t)**3));$('b',s).textContent=v;s.style.setProperty('--p',v);if(t<1&&s.isConnected)requestAnimationFrame(f)})(performance.now())}
 /* Description and screenshots arrive a moment later. */
 async function more(g){
-  const a=await core.aboutGame(g);if(current?.g!==g)return;const box=$('#gAbout',dialog);if(!box)return;
-  box.innerHTML=(a.text?`<p>${esc(a.text)}</p>`:'')+(a.shots.length?`<div class="shots">${a.shots.map((s,i)=>`<a href="${a.big[i]}" target="_blank" rel="noopener" aria-label="Screenshot ${i+1}, full size">${art(s,'')}</a>`).join('')}</div>`:'');
+  const a=await core.aboutGame(g);if(current?.g!==g)return;const text=$('#gAbout',dialog);if(!text)return;
+  text.innerHTML=(a.text?`<p>${esc(a.text)}</p>`:'')+(a.shots.length?`<div class="shots">${a.shots.map((s,i)=>`<a href="${a.big[i]}" target="_blank" rel="noopener" aria-label="Screenshot ${i+1}, full size">${art(s,'')}</a>`).join('')}</div>`:'');
   const h=$('.g-hero',dialog);if(h&&!core.hero(g)&&a.big[0])h.style.backgroundImage=`url("${a.big[0]}")`;
 }
 function critics(g){
   const c=core.criticsOf(g),n=c?.s?.length||0,avg=[c?.oc&&`OpenCritic ${c.oc}`,c?.mc&&`Metacritic ${c.mc}`,c?.rec&&`${c.rec}% of critics recommend it`].filter(Boolean);
-  if(!c||(c.c==null&&!n))return `<section class="g-critics none"><h3>Critics</h3><p>No review from an outlet this site trusts. ${g.rating==null?'Players have not rated it either.':`Players give it ${g.rating.toFixed(0)}% on SteamDB.`}</p></section>`;
-  return `<section class="g-critics"><div class="g-verdict">${stamp(c.c,'big')}<div><h3>${c.c==null?'Critics':core.verdict(c.c)}</h3><p>${c.of?`The outlets below reviewed the original, ${esc(c.of.replace(/ \(.*\)$/,''))}`:n>=3?`Average of ${n} outlets, IGN not included`:avg.length?'From review aggregators':'From a single review'}${g.rating==null?'':`. Players: ${g.rating.toFixed(0)}%`}</p></div></div>
+  if(!c||(c.c==null&&!n&&!avg.length))return `<section class="g-critics none"><h3>Critics</h3><p>No reviews found for this game. ${g.rating==null?'Players have not rated it either.':`Players give it ${g.rating.toFixed(0)}% on SteamDB.`}</p></section>`;
+  return `<section class="g-critics"><div class="g-verdict">${stamp(c.c,'big')}<div><h3>${c.c==null?'Critics':core.verdict(c.c)}</h3><p>${c.of?`The outlets below reviewed the original, ${esc(c.of.replace(/ \(.*\)$/,''))}`:n>=3?`Average of ${n} outlets, IGN not included`:avg.length?'From review aggregators':!n?'From review aggregators':n===1?'From a single review':'From two reviews, too few for a score'}${g.rating==null?'':`. Players: ${g.rating.toFixed(0)}%`}</p></div></div>
     ${n?`<ul class="outlets">${c.s.map(([o,text,v])=>`<li><span>${esc(OUTLETS[o])}</span><i><b style="width:${v}%"></b></i><strong>${esc(text)}</strong></li>`).join('')}</ul>`:''}
     <p class="src">${avg.join(' · ')}${avg.length?' · ':''}<a href="${c.w?`https://en.wikipedia.org/wiki/${encodeURIComponent(c.w.replace(/ /g,'_'))}#Reception`:`https://www.metacritic.com/search/${encodeURIComponent(g.name)}/`}" target="_blank" rel="noopener">Where these come from</a></p></section>`;
 }
-function render(){
+const render=()=>keepFocus(box,draw);
+function draw(){
   const {g,pick,chance,from}=current,i=core.info(g),fav=db.favs.has(g.appid),pin=db.pins.has(g.appid),odds=core.weigh(g),same=core.similarTo(g,6),locked=core.commitment(),h=core.hero(g)||core.header(g);
   const facts=[g.hours?`${core.hoursText(g.hours)} played`:'Never launched',`Plays in ${core.SESSION_TEXT[i.session]}`,g.price==null?'':g.price===0?'Free to play':`$${g.price.toFixed(2)} in the store`].filter(Boolean);
-  dialog.innerHTML=`<div class="g">
+  box.innerHTML=`<div class="g">
     <div class="g-hero" style="background-image:url('${h}')"></div><button class="btn icon g-close" type="button" data-act="close" aria-label="Close">${icon('close')}</button>
-    <header class="g-head">${cover(g,'g-cover',true)}<div><p class="kicker">${pick?`Tonight you play${chance&&from>1?` <small>it had a 1 in ${Math.max(1,Math.round(1/chance))} chance</small>`:''}`:'A closer look'}</p><h2 class="g-name${g.name.length>30?' long':''}" tabindex="-1">${esc(g.name)}</h2><p class="facts">${facts.map(f=>`<span>${f}</span>`).join('')}</p></div></header>
+    <header class="g-head">${cover(g,'g-cover',true)}<div><p class="kicker">${pick?`Tonight you play${chance&&from>1?` <small>it had a ${chance>.5?Math.round(chance*100)+'%':'1 in '+Math.round(1/chance)} chance</small>`:''}`:'A closer look'}</p><h2 class="g-name${g.name.length>30?' long':''}" tabindex="-1">${esc(g.name)}</h2><p class="facts">${facts.map(f=>`<span>${f}</span>`).join('')}</p></div></header>
     <div class="g-main">${pick?`<button class="sail" type="button" data-act="launch">Launch in Steam</button><button class="btn" type="button" data-act="no" ${locked?'disabled':''} title="Counts as turning it down">Not this one</button>`:`<button class="sail" type="button" data-act="tonight" ${locked?'disabled':''}>Play this tonight</button><button class="btn" type="button" data-act="launch">Launch</button>`}</div>
     <div class="g-body"><div class="g-left">
       <p class="why">${core.reasons(g).map(esc).join(' ')}</p>
@@ -64,7 +65,7 @@ dialog.addEventListener('click',e=>{
   else if(act==='fav'||act==='pin'){core.toggle(act==='fav'?'favs':'pins',g);render();more(g);refresh()}
   else if(act==='tonight')win(g,{quiet:true});
   else if(act==='no'){core.dodge(g);if(db.dodges[g.appid]===5)toast(`Five times now. ${g.name} goes to Game Jail.`);const f=again;close();refresh();f?.()}
-  else if(act==='play'){core.giveFeedback(g,'play');core.startSession(g);after(`The clock is running for ${g.name}`)}
+  else if(act==='play'){core.giveFeedback(g,'play');const old=core.startSession(g);after(old?`Logged ${core.minutesText(old.minutes)} of ${old.name}. The clock now runs for ${g.name}`:`The clock is running for ${g.name}`)}
   else if(act==='love'){core.giveFeedback(g,'love');after('Marked finished. More like it will come up')}
   else if(act==='skip'){core.giveFeedback(g,'skip');after('Dropped. You can give it a second chance from the log')}
   else if(act==='notToday'){core.giveFeedback(g,'notToday');after(`Out of the draw for ${plural(+tonight.cooldown,'day')}`)}

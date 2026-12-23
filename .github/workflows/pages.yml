@@ -29,7 +29,9 @@ jobs:
           for f in js/*.js js/toys/*.js sw.js library.js tags.js critics.js; do node --check "$f"; done
           python -m py_compile tools/update_library.py tools/update_critics.py
       - name: Test the picking logic and the data
-        run: node --test tests/*.mjs
+        run: |
+          node --test tests/*.mjs
+          python -m unittest discover tests
       - name: Check page elements and offline files
         run: |
           python - <<'PY'
