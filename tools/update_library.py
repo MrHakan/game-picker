@@ -233,20 +233,35 @@ def rows_from_steam_api(key, steamid, prev, prev_profile):
     return rows, profile
 
 
+def read_public_profile(steamid, tries=5):
+    """The profile's XML, or '' when it could not be read. Steam often answers 429 to shared addresses, so wait and ask again."""
+    why = ''
+    for n in range(tries):
+        if n:
+            time.sleep(wait)
+        wait = 20 * (n + 1)
+        try:
+            req = urllib.request.Request(f'https://steamcommunity.com/profiles/{steamid}/?xml=1', headers={'User-Agent': 'game-picker-library-refresh'})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                page = r.read().decode('utf-8', 'replace')
+            if f'<steamID64>{steamid}</steamID64>' in page:
+                return page
+            why = 'the answer was not this profile'
+        except urllib.error.HTTPError as e:
+            why, after = f'HTTP {e.code}', (e.headers or {}).get('Retry-After') or ''
+            if after.isdigit():
+                wait = min(120, max(wait, int(after)))
+        except OSError as e:
+            why = str(e)
+    print(f'::warning::The public Steam profile could not be read ({why}), so playtimes stay as they were.')
+    return ''
+
+
 def rows_from_public_profile(steamid, prev, prev_profile):
     """The library as it was, with what the public profile says about the last two weeks."""
-    try:
-        req = urllib.request.Request(f'https://steamcommunity.com/profiles/{steamid}/?xml=1', headers={'User-Agent': 'game-picker-library-refresh'})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            page = r.read().decode('utf-8', 'replace')
-    except OSError as e:
-        page = ''
-        print(f'The Steam profile did not load ({e}); playtimes stay as they were.')
+    page = read_public_profile(steamid)
     rows = [{'appid': a, 'name': g['name'], 'minutes': round(g.get('hours', 0) * 60), 'rating': g.get('rating'), 'price': g.get('price'),
              'capHash': g.get('ch'), 'new': False} for a, g in prev.items()]
-    if page and f'<steamID64>{steamid}</steamID64>' not in page:
-        print('That is not the profile that was asked for; playtimes stay as they were.')
-        page = ''
     by_id, seen = {r['appid']: r for r in rows}, 0
     for block in re.findall(r'<mostPlayedGame>(.*?)</mostPlayedGame>', page, re.S):
         link, total = re.search(r'/app/(\d+)', block), re.search(r'<hoursOnRecord>([\d.,]+)<', block)
@@ -258,7 +273,10 @@ def rows_from_public_profile(steamid, prev, prev_profile):
             rows.append({'appid': appid, 'name': html.unescape(name[1]).strip(), 'minutes': minutes, 'rating': None, 'price': None, 'capHash': None, 'new': True})
         elif minutes > by_id[appid]['minutes']:
             by_id[appid]['minutes'] = minutes
-    print(f'{seen} games played in the last two weeks')
+    if page:
+        print(f'{seen} games played in the last two weeks')
+        if 'mostPlayedGames' not in page:
+            print('None are listed. If that is wrong, set Game details to public in the Steam privacy settings.')
     return rows, {k: v for k, v in prev_profile.items() if k not in ('updated', 'source')}
 
 

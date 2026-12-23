@@ -105,8 +105,8 @@ test('lengths: limits only let in games whose length is known',()=>{
   assert.ok(evening.length>=30,`${evening.length} games for an evening`);assert.ok(weekend.length>evening.length);
   for(const g of evening){assert.ok(core.lengthOf(g).sure>0&&core.lengthOf(g).sure<=4.5&&!core.noEnd(g),g.name);assert.ok(weekend.includes(g),g.name)}
   for(const g of fits('long'))assert.ok(core.noEnd(g)||core.lengthOf(g).hours>=25,g.name);
-  for(const name of ['Fallout','The Elder Scrolls III: Morrowind','Half-Life','Sid Meier\'s Civilization® V'])assert.ok(!evening.some(g=>g.name.startsWith(name)&&g.name.length<name.length+30&&!/Opposing/.test(g.name)&&g.name.split(':')[0]===name.split(':')[0]),name);
-  for(const g of core.deck('nearly'))assert.ok(g.hours>=2&&!['finished','dropped'].includes(core.statusOf(g)),g.name);
+  for(const name of ['Fallout','The Elder Scrolls III: Morrowind','Half-Life']){const g=core.GAMES.find(g=>g.name===name);assert.ok(g,name);assert.ok(!core.lengthFits(g,'evening'),`${name} is not over in an evening`)}
+  for(const g of core.deck('nearly'))assert.ok(g.hours>=core.lengthOf(g).sure*.6&&g.hours<core.lengthOf(g).sure*1.25&&!['finished','dropped'].includes(core.statusOf(g)),g.name);
   for(const g of core.GAMES){const l=core.lengthOf(g);if(l)assert.ok(l.hours>=0&&l.hours<5000&&(!l.hltb||Number.isInteger(l.hltb)),g.name)}
 });
 test('a time to finish from IGDB replaces the typical playtime',()=>{

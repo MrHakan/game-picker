@@ -1,6 +1,6 @@
 # Game Picker
 
-My "what do I play tonight?" site: twelve small toys that pick a game from my Steam library of 980, with scores from critics I trust and none from IGN.
+My "what do I play tonight?" site: twelve small toys that pick a game from my Steam library of almost a thousand, with scores from critics I trust (none from IGN) and how long each one takes.
 
 [![Live](https://img.shields.io/badge/live-mrhakan.github.io%2Fgame--picker-b01f73?style=for-the-badge&logo=githubpages&logoColor=white)](https://mrhakan.github.io/game-picker/)
 ![JavaScript](https://img.shields.io/badge/javascript-no%20build%20step-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
@@ -46,7 +46,7 @@ any one of them.
 - IGN and user reviews are left out. (Metacritic and OpenCritic do count IGN in their own averages.)
 - For a remaster or collection, the page says so when the outlets reviewed the original, and uses the new release's own averages if there are any.
 
-About 650 of the 980 games have a score, and 430 of them have three or more outlets. For the rest
+About two thirds of the games have a score, and most of those have three or more outlets. For the rest
 the script found no reviews, and the site says so instead of guessing.
 
 ## How long games take

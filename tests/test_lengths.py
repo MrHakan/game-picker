@@ -22,7 +22,9 @@ class Entries(unittest.TestCase):
     def test_a_median_is_only_a_length_when_people_stay_to_the_end(self):
         self.assertTrue(u.settled({'med': 132, 'avg': 230, 'tags': ['Walking Simulator', 'Story Rich', 'Open World']}))
         self.assertTrue(u.settled({'med': 240, 'avg': 1340, 'tags': ['Puzzle-Platformer', 'Atmospheric']}))
-        self.assertTrue(u.settled({'med': 144, 'avg': 270, 'tags': ['Western', 'FPS']}))
+        self.assertTrue(u.settled({'med': 470, 'avg': 750, 'tags': ['FPS', 'Gore', 'Action']}))
+        self.assertFalse(u.settled({'med': 222, 'avg': 444, 'tags': ['Choices Matter', 'Story Rich']}))
+        self.assertFalse(u.settled({'med': 500, 'avg': 600, 'tags': ['Singleplayer', 'Multiplayer', 'Action', 'Shooter', 'FPS', 'Team-Based']}))
         self.assertFalse(u.settled({'med': 186, 'avg': 918, 'tags': ['RPG', 'Open World', 'Fantasy']}))
         self.assertFalse(u.settled({'med': 156, 'avg': 474, 'tags': ['FPS', 'Classic']}))
         self.assertFalse(u.settled({'med': 96, 'avg': 210, 'tags': ['Puzzle', 'Adventure']}, 'Toy Bricks Collection'))
@@ -66,7 +68,7 @@ class PublicProfile(unittest.TestCase):
     def rows(self, page):
         reply = mock.MagicMock()
         reply.__enter__.return_value.read.return_value = page.encode()
-        with mock.patch.object(lib.urllib.request, 'urlopen', return_value=reply):
+        with mock.patch.object(lib.urllib.request, 'urlopen', return_value=reply), mock.patch.object(lib.time, 'sleep'), mock.patch('builtins.print'):
             return {r['appid']: r for r in lib.rows_from_public_profile('7', self.PREV, {'level': 9, 'updated': 'x'})[0]}
 
     def test_hours_go_up_new_games_appear_and_nothing_goes_down(self):
@@ -79,6 +81,18 @@ class PublicProfile(unittest.TestCase):
         for page in ('<!DOCTYPE html><html>Sign in</html>', PROFILE.replace('>7<', '>8<'), '<profile><steamID64>7</steamID64></profile>'):
             r = self.rows(page)
             self.assertEqual({a: x['minutes'] for a, x in r.items()}, {620: 600, 70: 300})
+
+
+    def test_too_many_requests_is_asked_again(self):
+        busy = lib.urllib.error.HTTPError('u', 429, 'Too Many Requests', {'Retry-After': '70'}, None)
+        reply = mock.MagicMock()
+        reply.__enter__.return_value.read.return_value = PROFILE.encode()
+        with mock.patch.object(lib.urllib.request, 'urlopen', side_effect=[busy, busy, reply]), mock.patch.object(lib.time, 'sleep') as slept:
+            self.assertIn('Portal 2', lib.read_public_profile('7'))
+        self.assertEqual([c.args[0] for c in slept.call_args_list], [70, 70])
+        with mock.patch.object(lib.urllib.request, 'urlopen', side_effect=busy), mock.patch.object(lib.time, 'sleep'), mock.patch('builtins.print') as said:
+            self.assertEqual(lib.read_public_profile('7'), '')
+        self.assertIn('::warning::', said.call_args.args[0])
 
 
 class Rotation(unittest.TestCase):

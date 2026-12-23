@@ -40,8 +40,9 @@ FEWEST_REVIEWS = 50  # below this SteamSpy's sample is too small to mean anythin
 DEEP = set('''RPG,Action RPG,JRPG,CRPG,Strategy RPG,Tactical RPG,Party-Based RPG,MMORPG,Strategy,RTS,4X,Grand Strategy,Turn-Based Strategy,Real Time Tactics,
 Turn-Based Tactics,Turn-Based Combat,Tower Defense,Auto Battler,Card Game,Deckbuilding,Card Battler,Open World,Open World Survival Craft,Survival,Sandbox,Building,Base-Building,City Builder,Management,
 Colony Sim,Simulation,Farming Sim,Life Sim,Space Sim,Automobile Sim,Racing,Sports,Fighting,2D Fighter,3D Fighter,Rogue-like,Rogue-lite,Action Roguelike,Roguelike Deckbuilder,
-Metroidvania,Souls-like,Immersive Sim,Incremental,Idler,Clicker,Arena Shooter,Score Attack,Bullet Hell,Rhythm,Party Game,Battle Royale,MOBA,Hero Shooter,Massively Multiplayer,PvP,Automation'''.replace('\n', '').split(','))
-SHORT = {'Short', 'Walking Simulator', 'Puzzle', 'Puzzle-Platformer', 'Point & Click', 'Hidden Object', 'Interactive Fiction'}
+Metroidvania,Souls-like,Immersive Sim,Incremental,Idler,Clicker,Arena Shooter,Score Attack,Bullet Hell,Arcade,Rhythm,Party Game,Party,Trivia,Social Deduction,Battle Royale,MOBA,Hero Shooter,Massively Multiplayer,Automation'''.replace('\n', '').split(','))
+VERSUS = {'Team-Based', 'PvP', 'Competitive', 'e-sports'}
+SHORT = {'Short', 'Walking Simulator', 'Interactive Fiction', 'Puzzle-Platformer', 'Hidden Object'}  # people finish these, or they end soon
 
 
 def fetch(url, data=None, headers=None, tries=5):
@@ -122,15 +123,17 @@ def hours(minutes):
 
 def settled(spy, name=''):
     """Whether the median playtime says how long the game is, and not how soon people left it."""
-    first, tags = set(spy.get('tags', [])[:5]), set(spy.get('tags', [])[:8])
+    first, tags, med = set(spy.get('tags', [])[:5]), set(spy.get('tags', [])[:8]), spy['med']
     if re.search(r'Collection|Trilogy|Anthology', name):  # nobody plays all of it
         return False
     if tags & {'Short', 'Walking Simulator'}:
         return True
-    if first & DEEP or spy['med'] < 60:
+    if first & DEEP or tags & VERSUS or med < 60:
         return False
-    # Where the average is far above the median, the people who stayed went much further.
-    return bool(tags & SHORT) or spy.get('avg', 0) <= 2.2 * spy['med']
+    # Where the average is far above the median, the people who stayed went much further. A low median
+    # is more often a game people dropped than a short one, so those have to be closer together.
+    limit = 2.2 if med > 300 else 1.95 if tags & {'Puzzle', 'Point & Click'} else 1.5
+    return bool(tags & SHORT) or spy.get('avg', 0) <= limit * med
 
 
 def entry(m, spy, name=''):
