@@ -1,35 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <radialGradient id="glow" cx=".5" cy=".52" r=".55">
-      <stop offset="0" stop-color="#3a2a55"/>
-      <stop offset="1" stop-color="#120f1d"/>
-    </radialGradient>
-    <radialGradient id="bulb" cx=".38" cy=".34" r=".7">
-      <stop offset="0" stop-color="#fffbea"/>
-      <stop offset=".45" stop-color="#ffc247"/>
-      <stop offset="1" stop-color="#c9781a"/>
-    </radialGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#glow)"/>
-  <circle cx="256" cy="268" r="170" fill="#2b2241" stroke="#4a3a6e" stroke-width="6"/>
-  <g transform="translate(256 268)">
-    <circle r="146" fill="#1a1528"/>
-    <path d="M0 0V-146A146 146 0 0 1 103.2-103.2Z" fill="#3b2d5c"/>
-    <path d="M0 0 103.2-103.2A146 146 0 0 1 146 0Z" fill="#241c38"/>
-    <path d="M0 0H146A146 146 0 0 1 103.2 103.2Z" fill="#3b2d5c"/>
-    <path d="M0 0 103.2 103.2A146 146 0 0 1 0 146Z" fill="#241c38"/>
-    <path d="M0 0V146A146 146 0 0 1-103.2 103.2Z" fill="#3b2d5c"/>
-    <path d="M0 0-103.2 103.2A146 146 0 0 1-146 0Z" fill="#241c38"/>
-    <path d="M0 0H-146A146 146 0 0 1-103.2-103.2Z" fill="#3b2d5c"/>
-    <path d="M0 0-103.2-103.2A146 146 0 0 1 0-146Z" fill="#ffc247"/>
-    <g fill="url(#bulb)">
-      <circle cx="0" cy="-158" r="9"/><circle cx="60.5" cy="-146" r="9"/><circle cx="111.7" cy="-111.7" r="9"/><circle cx="146" cy="-60.5" r="9"/>
-      <circle cx="158" cy="0" r="9"/><circle cx="146" cy="60.5" r="9"/><circle cx="111.7" cy="111.7" r="9"/><circle cx="60.5" cy="146" r="9"/>
-      <circle cx="0" cy="158" r="9"/><circle cx="-60.5" cy="146" r="9"/><circle cx="-111.7" cy="111.7" r="9"/><circle cx="-146" cy="60.5" r="9"/>
-      <circle cx="-158" cy="0" r="9"/><circle cx="-146" cy="-60.5" r="9"/><circle cx="-111.7" cy="-111.7" r="9"/><circle cx="-60.5" cy="-146" r="9"/>
-    </g>
-    <circle r="40" fill="url(#bulb)" stroke="#120f1d" stroke-width="10"/>
+  <rect width="512" height="512" rx="112" fill="#b01f73"/>
+  <g transform="rotate(-11 256 256)">
+    <rect x="126" y="134" width="260" height="260" rx="58" fill="#6d1047"/>
+    <rect x="126" y="118" width="260" height="260" rx="58" fill="#fff"/>
+    <circle cx="194" cy="186" r="28" fill="#d9472b"/>
+    <circle cx="318" cy="186" r="28" fill="#2b59c3"/>
+    <circle cx="256" cy="248" r="28" fill="#f0b429"/>
+    <circle cx="194" cy="310" r="28" fill="#23774a"/>
+    <circle cx="318" cy="310" r="28" fill="#5b3fd1"/>
   </g>
-  <path d="M256 162 222 96 234 78 256 72 278 78 290 96Z" fill="url(#bulb)" stroke="#120f1d" stroke-width="6" stroke-linejoin="round"/>
-  <circle cx="256" cy="92" r="10" fill="#120f1d"/>
 </svg>

@@ -1,0 +1,132 @@
+// Turns a typed request ("short co-op horror, nothing I've played") into filters.
+// It is word matching against the library's own Steam tags and game names, not a language model,
+// and it says which words it could not use.
+import {GAMES,TAG_NAMES,MOODS} from './core.js';
+
+const plain=s=>s.toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f™®©]/g,'').replace(/[’‘`]/g,"'").replace(/[-_/]/g,' ').replace(/[^a-z0-9%+.' ,]/g,' ').replace(/\s+/g,' ').trim();
+const singular=w=>w.replace(/(?<=[a-z]{3})ies$/,'y').replace(/(?<=[a-z]{2}[^s])s$/,'');
+const tagKey=s=>plain(s).split(' ').map(singular).join('');
+const TAG_BY_KEY=new Map(TAG_NAMES.map(t=>[tagKey(t),t]));
+
+const ALIASES={
+  shooter:'Shooter',turnbased:'Turn-Based',pixel:'Pixel Graphics',pixelart:'Pixel Graphics',ww2:'World War II',worldwar2:'World War II',wwii:'World War II',ww1:'World War I',
+  car:'Automobile Sim',ship:'Naval',boat:'Naval',sea:'Naval',ocean:'Naval',plane:'Flight',flying:'Flight',zombie:'Zombies',alien:'Aliens',robot:'Robots',mech:'Mechs',pirate:'Pirates',dragon:'Dragons',viking:'Vikings',
+  card:'Card Game',deckbuilder:'Deckbuilding',roguelike:'Rogue-like',roguelite:'Rogue-lite',lovecraft:'Lovecraftian',cthulhu:'Lovecraftian',postapocalypse:'Post-apocalyptic',apocalypse:'Post-apocalyptic',
+  superheroe:'Superhero',cowboy:'Western',ninja:'Ninja',samurai:'Samurai',detective:'Detective',whodunit:'Mystery',city:'City Builder',citybuilding:'City Builder',basebuilding:'Base-Building',farm:'Farming Sim',farming:'Farming Sim',
+  comedy:'Comedy',hilarious:'Funny',fun:null,movie:'Cinematic',music:'Rhythm',driving:'Driving',drive:'Driving',race:'Racing',couchcoop:'Local Co-Op',localcoop:'Local Co-Op',splitscreen:'Split Screen',onlinecoop:'Online Co-Op',
+  coopcampaign:'Co-op Campaign',scifi:'Sci-fi',sf:'Sci-fi',spaceship:'Space',war:'War',tank:'Tanks',sneaky:'Stealth',sneaking:'Stealth',openworld:'Open World',loot:'Loot',fighting:'Fighting',brawler:"Beat 'em up",old:'Classic',oldschool:'Old School',
+  '90s':"1990's",'80s':'1980s',weird:'Surreal',trippy:'Psychedelic',train:'Trains',dinosaur:'Dinosaurs',hacking:'Hacking',programming:'Programming',factory:'Automation',firstperson:'First-Person',thirdperson:'Third Person',topdown:'Top-Down',sidescroller:'Side Scroller',vr:'VR'
+};
+const MOOD_WORDS=[
+  [/^(chill|calm|relax(ed|ing)?|cozy|cosy|peaceful|gentle|easy( going)?)\b/,'chill'],[/^(a )?(good )?(stor(y|ies)|narrative|plot)( rich| driven)?\b/,'story'],[/^(explor(e|ing|ation)|wander(ing)?|adventur(e|ing|ous))\b/,'explore'],
+  [/^(strateg(y|ic)|tactics|tactical)\b/,'strategy'],[/^(souls( ?like)?s?( pain)?|soulsborne|punishing|brutal|suffer(ing)?|pain)\b/,'souls'],[/^(sweaty|competitive|ranked|pvp)\b/,'sweat'],
+  [/^(brain ?off|mindless|brainless|no thinking|podcast game)\b/,'brainoff'],[/^(sandbox|build(ing|er)?|creative|crafting)\b/,'sandbox'],[/^(medieval|knights?|castles?|swords?)\b/,'medieval'],[/^(horror|scary|spooky|creepy|frightening|terrifying)\b/,'horror']
+];
+const SKIP=new Set("a an the and or with in on of for to is it its it's i i'm im me my we us some something anything someone game games play playing please want wanna need give show find pick feel feeling like mood just maybe really very kind sort type have has got about around that this tonight today evening but one where can be good nice any then so lets let's let set style setting no not without nothing than which would could i'd i've ive time left do does get us're there from at up out more bit little lot too also only ones".split(' '));
+const hoursToTime=h=>h<=.6?'30':h<=1.4?'60':h<=4?'180':'night';
+const criticStep=v=>String([0,70,80,85,90].filter(x=>x<=v).pop());
+const hoursToPlay=h=>h<=2?'under2':h<=5?'under5':'under10';
+
+/* Each phrase: [pattern at the current position, what it sets]. First match wins. */
+const PHRASES=[
+  [/^(never|not|haven't|havent|nothing|un|new)( i'?ve| i have| ever| yet| even)*( (played|launched|opened|touched|tried|started|to me))+( yet| before)?\b|^(unplayed|untouched|unopened)\b|^something new\b/,()=>({play:'unplayed'})],
+  [/^(under|less than|below) (\d+) ?(h|hrs?|hours?) (played|in|of playtime|on it)\b/,m=>({play:hoursToPlay(+m[2])})],
+  [/^(finish|continue|complete|pick back up|go back to|already started|half finished)( something| a game)?( i('ve)? started)?\b/,()=>({special:'finish',play:'under10'})],
+  [/^(hidden gems?|underrated|overlooked|obscure)\b/,()=>({special:'hidden'})],
+  [/^(forgotten|ancient|buried)\b/,()=>({special:'archaeology'})],
+  [/^(under|less than|shorter than|below|at most|max) (\d+(\.\d+)?) ?(h|hrs?|hours?|m|mins?|minutes?)\b/,(m,set)=>{const o=['30','60','180'],t=hoursToTime(/^h/.test(m[4])?+m[2]:m[2]/60),i=Math.min(t==='night'?2:o.indexOf(t),o.includes(set.time)?o.indexOf(set.time):2);return {time:o[i]}}],
+  [/^(\d+(\.\d+)?) ?(\+|plus) ?(h|hrs?|hours?|m|mins?|minutes?)\b/,m=>({time:hoursToTime(/^h/.test(m[4])?+m[1]:m[1]/60)})],
+  [/^(critics?'?s?( score)?|metacritic|opencritic)( of| over| above| at least)? ([5-9]\d) ?(%|\+|or (better|more|higher|above))?/,m=>({critics:criticStep(+m[4])})],
+  [/^(rated )?([5-9]\d) ?(%|\+|or (better|more|higher|above))? (by|from|with|on) (the )?(critics|metacritic|opencritic)\b/,m=>({critics:criticStep(+m[2])})],
+  [/^(rated |above |over |at least |min(imum)? )?([1-9]\d) ?(%|\+|or (better|more|higher|above|up)|and (up|above)|rating|rated|plus)( rating| rated)?/,m=>({rating:String(Math.min(95,[0,60,70,75,80,85,90,95].filter(x=>x<=+m[3]).pop()||0))})],
+  [/^(rated|above|over|at least) ([5-9]\d)\b(?! ?(h|hrs?|hours?|m|mins?|minutes?)\b)/,m=>({rating:String([0,60,70,75,80,85,90,95].filter(x=>x<=+m[2]).pop()||0)})],
+  [/^((critically )?acclaimed|critics('?s?)? (loved|love|choice|darlings?|favou?rites?)|(what |that )?(the )?critics (loved|like|liked|love)|award winning|goty|game of the year|critically)\b/,()=>({critics:'85'})],
+  [/^(great|excellent|amazing|highly rated|top rated|the best|best|masterpieces?|brilliant)\b/,()=>({rating:'90'})],
+  [/^(half an hour|half hour|a few minutes|few minutes)\b/,()=>({time:'30'})],
+  [/^(?:at least |over |above |more than )?(\d+) ?(m|mins?|minutes?)\b/,m=>({time:hoursToTime(+m[1]/60)})],
+  [/^(?:at least |over |above |more than )?(\d+(\.\d+)?) ?(h|hrs?|hours?)\b/,m=>({time:hoursToTime(+m[1])})],
+  [/^(an|one) hour\b/,()=>({time:'60'})],[/^((a )?(couple|few)( of)?|two|three) hours\b/,()=>({time:'180'})],
+  [/^(long|hard|rough) day\b/,()=>({energy:'dead'})],
+  [/^(all (night|day|evening|weekend)|(the )?whole (night|day|evening|weekend)|weekend|long haul|epic)\b/,()=>({time:'night'})],
+  [/^(quick|bite ?sized|tiny|fast)\b/,()=>({time:'30'})],[/^(short|small)( session| game)?s?\b/,()=>({time:'60'})],[/^(long|big|huge|deep)( session| game)?s?\b/,()=>({time:'night'})],
+  [/^(with (my |the |some )?(friends?|crew|lads|boys|girls|squad|mates|others|people)|multi ?player|co ?op|coop|together|friends)\b(?! campaign)/,()=>({company:'friends'})],
+  [/^(alone|solo|by myself|on my own|single ?player|just me|offline|at sea)\b/,()=>({company:'solo'})],
+  [/^(controller|gamepad|pad|sofa|couch|tv)\b(?! co)/,()=>({device:'controller'})],[/^(steam ?deck|deck|handheld|in bed|bed)\b/,()=>({device:'handheld'})],[/^(keyboard( and mouse)?|mouse|desk|kbm)\b/,()=>({device:'kbm'})],
+  [/^((so |dead |very )?(tired(?! of)|exhausted|sleepy|wiped|knackered|drained)|low energy|brain ?dead|running on empty|hungover)\b/,()=>({energy:'dead'})],
+  [/^(focused|focussed|locked in|(wide )?awake|sharp|energetic|a challenge|challenging|challenge)\b/,()=>({energy:'locked'})],
+  [/^(surprise me|wildcard|unexpected|random)\b/,()=>({risk:'wildcard'})],[/^(safe( bet| pick)?|sure thing)\b/,()=>({risk:'safe'})],[/^(whatever|chaos)\b/,()=>({risk:'chaos'})],
+  [/^(favou?rites?|favs?)\b/,()=>({favs:true})],[/^pinned\b/,()=>({pins:true})]
+];
+
+const NAMES=GAMES.map(g=>({g,n:plain(g.name).replace(/[.,']/g,'')}));
+/* A tag or mood that covers at least as many words as a half-matched title wins: "survival", "grand strategy", "a story". */
+function namesATag(words,n){
+  const w=/^(a|an|the|some)$/.test(words[0])&&words.length>1?words.slice(1):words,skip=words.length-w.length,t=tagAt(w),m=MOOD_WORDS.map(([re])=>w.join(' ').match(re)).find(Boolean);
+  return Math.max(t?.used||0,m?m[0].trim().split(' ').length:0)+skip>=n;
+}
+/* "like dark souls and short": the longest run of words after "like" that names a game you own. */
+function gameAt(words){
+  for(let n=Math.min(7,words.length);n>0;n--){
+    const phrase=words.slice(0,n).join(' ').replace(/[.,']/g,'');
+    if(n===1&&(phrase.length<3||SKIP.has(phrase)))return null;
+    const hits=NAMES.filter(x=>x.n===phrase||x.n.startsWith(phrase+' ')||x.n.startsWith(phrase+':')||x.n==='the '+phrase||x.n.startsWith('the '+phrase+' '));
+    if(hits.length&&!hits.some(x=>x.n===phrase||x.n==='the '+phrase)&&namesATag(words,n))continue;
+    if(hits.length){hits.sort((a,b)=>(b.n===phrase)-(a.n===phrase)||b.g.hours-a.g.hours||a.n.length-b.n.length);return {game:hits[0].g,used:n}}
+  }
+  return null;
+}
+function tagAt(words){
+  for(let n=Math.min(4,words.length);n>0;n--){
+    const key=words.slice(0,n).map(w=>singular(w.replace(/[.,]/g,''))).join('');
+    if(Object.hasOwn(ALIASES,key))return {tag:ALIASES[key],used:n};
+    if(TAG_BY_KEY.has(key)&&!(n===1&&SKIP.has(words[0])))return {tag:TAG_BY_KEY.get(key),used:n};
+  }
+  return null;
+}
+
+/* Turkish requests are turned into the English words above first. "x gibi" and "x olmasın" come after their noun. */
+const TURKISH=[
+  [/\byarim saat(im|lik)?\b/g,'half an hour'],[/\b(bir|1) saat(im|lik)?\b/g,'an hour'],[/\b(iki|uc) saat(im|lik)?\b/g,'two hours'],[/\b(\d+) saat(im|lik)?\b/g,'$1 hours'],[/\b(\d+) (dakika|dk)(m|lik)?\b/g,'$1 minutes'],[/\b(butun|tum) (gece|aksam|gun)\b/g,'all night'],
+  [/\b(hic )?(oynamadigim|acmadigim|denemedigim)\b/g,'never played'],[/\b(arkadas(lar)?(im)?(la|larla|lar)?|arkadaslarimla|beraber|birlikte)( oyna\w*)?\b/g,'with friends'],[/\b(tek basima|yalniz|tek kisilik)\b/g,'alone'],
+  [/\b(cok )?(yorgunum|yorgun|bitkinim|uykum var)\b/g,'tired'],[/\bacik dunya\b/g,'open world'],[/\bhayatta kalma\b/g,'survival'],[/\b(elestirmenlerin (sevdigi|begendigi)|odullu)\b/g,'critically acclaimed'],
+  [/\bkorku\w*\b/g,'horror'],[/\bkisa\b/g,'short'],[/\buzun\b/g,'long'],[/\b(hikaye|hikayeli|senaryolu)\b/g,'story'],[/\bstrateji\b/g,'strategy'],[/\b(rahat|sakin|rahatlatici|dinlendirici)\b/g,'chill'],[/\b(kesif|kesfetmeli)\b/g,'exploration'],[/\bzor\b/g,'punishing'],[/\bkolay\b/g,'easy'],[/\brekabetci\b/g,'competitive'],[/\bortacag\b/g,'medieval'],
+  [/\bzombi(li)?\b/g,'zombies'],[/\buzay\b/g,'space'],[/\byaris\b/g,'racing'],[/\b(araba|arabali)\b/g,'driving'],[/\bbulmaca\b/g,'puzzle'],[/\bkomik\b/g,'funny'],[/\bkorsan(li)?\b/g,'pirates'],[/\bnisanci\b/g,'shooter'],[/\bsavas\b/g,'war'],[/\bgizlilik\b/g,'stealth'],[/\biyi puanli\b/g,'highly rated'],
+  [/\b(oyun(u|lar|lari)?|bir ?sey(ler)?|istiyorum|isterim|olsun|bana|ama|ve|icin|bu|bir|aksam|gece|gun|cok|biraz|var|oynamak|oynayalim|oneri|oner|ver)\b/g,'something'],
+];
+function english(s){
+  if(!/\b(gibi|olmasin|istemiyorum|haric|oyun\w*|istiyorum|saat\w*|dakika\w*|korku\w*|kisa|uzun|hikaye\w*|strateji|sakin|rahat|yorgun\w*|arkadas\w*|oynamadigim|yalniz|tek basima|bir ?sey\w*|olsun|uzay|komik|korsan\w*|savas|yaris|zombi(li)?|ortacag|bulmaca|nisanci|tarzi|benzeri|acik dunya|hayatta kalma|gizlilik|rekabetci|kesif|butun gece|yarim saat|iyi puanli|odullu|kolay|beraber|birlikte|cok oyunculu)\b/.test(s))return s;
+  s=s.replace(/([^,]+?) (gibi|tarzi|benzeri)\b/g,(all,c)=>{const w=c.trim().split(' ');for(let i=0;i<w.length;i++)if(gameAt(w.slice(i))?.used===w.length-i)return ` ${w.slice(0,i).join(' ')}, like ${w.slice(i).join(' ')},`;return all});
+  s=s.replace(/((acik dunya|hayatta kalma|cok oyunculu|\S+)( ve \S+)?)( oyun\w*| bir ?sey\w*| bir sey)? (olmasin|olmayan|istemiyorum|sevmiyorum|haric|degil)\b/g,(_,n)=>`, no ${n.replace(' ve ',' or ')},`).replace(/(\d),(\d) saat/g,'$1.$2 saat');
+  for(const [re,to] of TURKISH)s=s.replace(re,to);return s.replace(/(something ?)+/g,'something ').replace(/^[ ,]+/,'').replace(/ ,/g,',').replace(/\s+/g,' ').trim();
+}
+
+export function parse(text){
+  const set={},terms=[],unknown=[];let s=english(plain(text)),not=false,used=false;
+  const term=t=>{if(!terms.some(x=>x.type===t.type&&x.id===t.id))terms.push({...t,not})};
+  while(s){
+    if(/^[,.]/.test(s)){not=false;s=s.replace(/^[,. ]+/,'');continue}
+    if(not&&used&&/^(with|on|for|please|just|only|something|anything|some|i|i'm|im|i'd|give|show|find|want|tonight|instead|let's|lets)\b/.test(s))not=false;
+    let m=s.match(/^(something |anything |games? |more )?(like|similar to|in the style of|reminds me of) /);
+    if(m){const hit=gameAt(s.slice(m[0].length).replace(/,.*$/,'').split(' '));if(hit){term({type:'like',id:hit.game.appid});s=s.slice(m[0].length).split(' ').slice(hit.used).join(' ');not=false;continue}}
+    if((m=s.match(/^(rated )?(under|below|less than) [1-9]\d ?%( rating| rated)?/))){unknown.push(m[0]);s=s.slice(m[0].length).trim();continue} // there is no upper limit to set
+    let done=false;
+    const lead=tagAt(s.split(' ')),longer=m=>lead?.tag&&lead.used>1&&lead.used>m[0].trim().split(' ').length;
+    if(!not)for(const [re,fn] of PHRASES){m=s.match(re);if(m&&m[0]&&!longer(m)){Object.assign(set,fn(m,set));s=s.slice(m[0].length).trim();done=true;break}}
+    if(done)continue;
+    if((m=s.match(/^(not|no|without|nothing|anything but|except|non|isn't|isnt|avoid|hate|(don't|dont|do not)(?! (know|mind|care(?! about)))|never(?! (get|done|mind))|(sick|tired|bored) of) /))){not=true;used=false;s=s.slice(m[0].length);continue}
+    if(not&&(m=s.match(/^(multi ?player|co ?op|friends|pvp|online)\b/))){set.company='solo';used=true;s=s.slice(m[0].length).trim();continue}
+    for(const [re,mood] of MOOD_WORDS){m=s.match(re);if(!m||longer(m))continue;used=true;if(!not&&!set.mood)set.mood=mood;else if(set.mood!==mood||not)term({type:'mood',id:mood});s=s.slice(m[0].length).trim();done=true;break}
+    if(done)continue;
+    const words=s.split(' '),tag=tagAt(words);
+    if(tag){used=true;if(tag.tag)term({type:'tag',id:tag.tag});const comma=/[,.]$/.test(words[tag.used-1]);s=words.slice(tag.used).join(' ');if(comma)not=false;continue}
+    const w=words.shift(),bare=w.replace(/[,.]+$/,'');if(/[,.]$/.test(w))not=false;
+    if(bare&&!SKIP.has(bare)&&!/^\d+$/.test(bare)){unknown.push(bare);used=true};
+    if(bare==='but')not=false;
+    s=words.join(' ');
+  }
+  return {set,terms,unknown:[...new Set(unknown)]};
+}
+export function termLabel(t){
+  const name=t.type==='like'?`like ${GAMES.find(g=>g.appid===t.id)?.name||'?'}`:t.type==='mood'?MOODS[t.id].toLowerCase():t.id.trim();
+  return t.not?`not ${name}`:name;
+}
