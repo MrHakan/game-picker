@@ -12,10 +12,11 @@ const BLANKS={
   company:['Company',{any:'alone or not',solo:'alone',friends:'with friends'}],
   device:['Device',{any:'whatever is closest',handheld:'a handheld',controller:'a controller',kbm:'keyboard and mouse'}],
   play:['Played so far',{under2:'I’ve barely touched',unplayed:'I’ve never launched',under5:'under 5 hours in',under10:'under 10 hours in',all:'of any playtime'}],
+  length:['Total length',{any:'any length of time',evening:'one evening at most',weekend:'a weekend at most',weeks:'a few weeks at most',long:'25 hours or more'}],
   rating:['Lowest player rating',{0:'any score',60:'60% or more',70:'70% or more',75:'75% or more',80:'80% or more',85:'85% or more',90:'90% or more',95:'95% or more'}],
   critics:['Lowest critics’ score',{0:'any score',70:'70 or more',80:'80 or more',85:'85 or more',90:'90 or more'}]
 };
-const SENTENCE=['I have ','time',' and want ','mood','. I’m ','energy',' and playing ','company',', on ','device','. Show me games ','play',', with ','rating',' from players and ','critics',' from critics.'];
+const SENTENCE=['I have ','time',' and want ','mood','. I’m ','energy',' and playing ','company',', on ','device','. Show me games ','play',' that take ','length',', with ','rating',' from players and ','critics',' from critics.'];
 const FINE={
   risk:['Risk',{safe:'Safe pick',balanced:'Balanced',wildcard:'Wildcard',chaos:'Chaos (ignores most filters)'}],
   special:['Only',{none:'No special rule',archaeology:'Long-forgotten games',hidden:'Hidden gems',finish:'Games I started'}],
@@ -25,7 +26,7 @@ const FINE={
   cooldown:['“Not today” lasts',{1:'1 day',7:'1 week',30:'1 month'}]
 };
 const SWITCHES={weighted:'Let history, ratings and critics shift the odds',favs:'Favorites only',pins:'Pinned only',noReroll:'Hold me to the pick for 30 minutes'};
-const RULE_NAMES={time:'the time limit',mood:'the mood',energy:'“exhausted”',company:'the company',play:'the playtime limit',rating:'the player rating',critics:'the critics’ score',risk:'“safe pick”',special:'the special rule',tier:'the tier',favs:'“favorites only”',pins:'“pinned only”',recent:'the recent-pick rule',ship:'at-sea mode',event:'the surprise rule'};
+const RULE_NAMES={time:'the time limit',length:'the total length',mood:'the mood',energy:'“exhausted”',company:'the company',play:'the playtime limit',rating:'the player rating',critics:'the critics’ score',risk:'“safe pick”',special:'the special rule',tier:'the tier',favs:'“favorites only”',pins:'“pinned only”',recent:'the recent-pick rule',ship:'at-sea mode',event:'the surprise rule'};
 const select=(key,options,label='')=>`<select data-key="${key}" id="f-${key}" ${label&&`aria-label="${label}"`}>${Object.entries(options).map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('')}</select>`;
 
 export const node=document.createElement('section');node.className='plan';node.setAttribute('aria-label','What do you feel like?');
@@ -52,8 +53,8 @@ function render(){
   at('#fineTuneNote').textContent=changed?`${changed} changed`:'risk, tier, odds';
   at('#terms').hidden=!tonight.terms.length;at('#terms').innerHTML=tonight.terms.length?'<span>Also:</span>'+tonight.terms.map((t,i)=>`<button type="button" class="chip on" data-term="${i}" aria-label="Remove ${esc(termLabel(t))}">${esc(termLabel(t))} ${icon('close')}</button>`).join(''):'';
   const ev=db.settings.randomEvent,w=ev&&core.WEATHER[ev.type];at('#weather').hidden=!w;if(w)at('#weather').innerHTML=`<span><b>${w[0]}!</b> For the next ${+ev.remaining>1?+ev.remaining+' picks':'pick'}, ${w[1]}.</span><button class="btn small" type="button" data-relax="event">Ignore it</button>`;
-  const n=range.length,unknown=+tonight.critics&&tonight.risk!=='chaos'?core.pool({...tonight,critics:'0'}).filter(g=>core.criticScore(g)==null).length:0;
-  at('#range').innerHTML=n?`<b>${plural(n,'game')}</b> to choose from.${unknown?` ${unknown} more would fit but ${unknown===1?'has':'have'} no critics’ score.`:''}`:'<b>Nothing fits all of that.</b> Easing one of these would help:';
+  const n=range.length,blind=(k,off,test)=>tonight[k]!==off&&tonight.risk!=='chaos'?core.pool({...tonight,[k]:off}).filter(test).length:0,noScore=blind('critics','0',g=>core.criticScore(g)==null),noLength=tonight.length==='long'?0:blind('length','any',g=>!core.lengthOf(g)?.sure&&!core.noEnd(g));
+  at('#range').innerHTML=n?`<b>${plural(n,'game')}</b> to choose from.${noScore?` ${noScore} more would fit but ${noScore===1?'has':'have'} no critics’ score.`:''}${noLength?` ${noLength} more might, but how long ${noLength===1?'it takes':'they take'} isn’t known well enough.`:''}`:'<b>Nothing fits all of that.</b> Easing one of these would help:';
   const ways=at('#ways');ways.hidden=!!n;if(n)return;const list=core.relaxations().slice(0,4);
   ways.innerHTML=list.length?list.map(([k,c])=>`<button type="button" class="btn small" data-relax="${k}">Drop ${k.startsWith('term:')?'“'+esc(termLabel(tonight.terms[+k.slice(5)]))+'”':RULE_NAMES[k]||k} <small>${plural(c,'game')}</small></button>`).join(''):'<button type="button" class="btn small" data-relax="all">Reset everything</button>';
 }
@@ -74,14 +75,14 @@ at('#askForm').addEventListener('submit',e=>{
     // Settings that outlast the evening go back to what they were before the previous request.
     Object.assign(tonight,tonight.typed||{},{typed:null});if(r.terms.some(t=>t.type==='like'&&!t.not)&&!r.set.play)r.set.play='under10';
     const before={};for(const k of ['play','rating','critics','device'])if(k in r.set)before[k]=tonight[k];if(Object.keys(before).length)tonight.typed=before;
-    Object.assign(tonight,{time:'any',mood:'any',energy:'normal',company:'any',risk:'balanced',special:'none',favs:false,pins:false},r.set);tonight.terms=r.terms}
+    Object.assign(tonight,{time:'any',length:'any',mood:'any',energy:'normal',company:'any',risk:'balanced',special:'none',favs:false,pins:false},r.set);tonight.terms=r.terms}
   refresh();const n=at('#askNote');n.textContent=!said?'None of that matches a mood, a Steam tag or a game you own. Try words like “cozy”, “pirates”, “an hour” or “like Terraria”.':r.unknown.length?`Left out ${r.unknown.map(u=>`“${u}”`).join(', ')}: no mood or Steam tag by that name.`:'';n.hidden=!n.textContent;
 });
 at('#fineTune').open=core.load('sbpFineTune',false);at('#fineTune').addEventListener('toggle',e=>core.save('sbpFineTune',e.target.open));
 
 /* The same thing in one line, for the bar above each toy. */
 export function summary(){
-  const parts=[];for(const k of ['time','mood','energy','company','device'])if(tonight[k]!==DEFAULTS[k])parts.push(BLANKS[k][1][tonight[k]]);
+  const parts=[];for(const k of ['time','length','mood','energy','company','device'])if(tonight[k]!==DEFAULTS[k])parts.push(BLANKS[k][1][tonight[k]]);
   if(tonight.critics!=='0')parts.push(`critics ${tonight.critics}+`);if(tonight.rating!==DEFAULTS.rating)parts.push(`players ${tonight.rating}%+`);for(const t of tonight.terms)parts.push(termLabel(t));if(tonight.special!=='none')parts.push(FINE.special[1][tonight.special].toLowerCase());
   return parts.length?parts.join(', '):'anything goes';
 }

@@ -1,7 +1,7 @@
 {
   "name": "Game Picker",
   "short_name": "Game Picker",
-  "description": "Eleven toys that decide what to play tonight from your Steam library, with scores from critics worth trusting. Works offline.",
+  "description": "Twelve toys that decide what to play tonight from your Steam library, with scores from critics worth trusting. Works offline.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

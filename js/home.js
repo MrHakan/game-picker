@@ -14,14 +14,15 @@ const crit=core.criticScore,byCritics=(a,b)=>crit(b)-crit(a),fresh=g=>g.wheelEli
 function daily(list,n,key){const seed=[...core.dayKey()+key].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0)|0,7);return list.map(g=>[Math.imul(g.appid^seed,2654435761)>>>0,g]).sort((a,b)=>a[0]-b[0]).slice(0,n).map(x=>x[1]).sort(byCritics)}
 
 export function home(el,app){
-  const never=GAMES.filter(g=>core.statusOf(g)==='unplayed').length,loved=GAMES.filter(g=>fresh(g)&&core.statusOf(g)==='unplayed'&&crit(g)>=86),short=GAMES.filter(g=>fresh(g)&&g.hours<2&&crit(g)>=78&&core.info(g).session==='quick'),
+  const never=GAMES.filter(g=>core.statusOf(g)==='unplayed').length,loved=GAMES.filter(g=>fresh(g)&&core.statusOf(g)==='unplayed'&&crit(g)>=86),short=GAMES.filter(g=>fresh(g)&&g.hours<1&&crit(g)>=75&&core.lengthFits(g,'evening')),nearly=daily(GAMES.filter(g=>fresh(g)&&core.nearlyDone(g)),14,'nearly'),
     veteran=core.shuffled([...GAMES].sort((a,b)=>b.hours-a.hours).slice(0,14).filter(g=>core.similarTo(g,6).length>=6))[0],like=veteran?core.similarTo(veteran,14,g=>fresh(g)&&g.hours<2):[],
     split=GAMES.filter(g=>fresh(g)&&crit(g)!=null&&g.rating!=null&&g.rating-crit(g)>=14&&g.hours<3).sort((a,b)=>(b.rating-crit(b))-(a.rating-crit(a))).slice(0,30),day=core.dailyGame();
   el.innerHTML=`<section class="hero"><div class="wall" aria-hidden="true">${'<div class="wall-row"></div>'.repeat(4)}</div>
       <div class="hero-card"><h2>${plural(GAMES.length,'game')}, ${never} never opened. Let’s fix one tonight.</h2><div id="planSlot"></div><div class="sail-row"><button class="sail" type="button" id="justPick">Just pick one</button><a class="btn" href="#toys" id="toToys">Make it a game</a></div></div></section>
     <section class="toys" id="toybox"><h2>How do you want to choose?</h2><p class="lead">Every toy plays with the games you just asked for, or with any deck you pick inside.</p>${toyBox(core.draw(range.length>12?range:GAMES.filter(g=>g.rating>85),16))}</section>
     ${shelf('Critics loved these. You never opened them.','Scores from Edge, PC Gamer, Eurogamer, GameSpot and others. IGN is not among them.',daily(loved,14,'loved'),g=>{const s=core.criticsOf(g).s;return s?.length?`${esc(core.OUTLETS[s[0][0]])} ${esc(s[0][1])}`:'Never launched'})}
-    ${shelf('Good, and over quickly','Short sessions that reviewers rated 78 or higher.',daily(short,14,'short'),g=>core.hoursText(g.hours))}
+    ${shelf('Good for a single evening','Reviewers gave these 75 or more, and most players are done with them in four hours or so.',daily(short,14,'short'),g=>`About ${core.lengthText(core.lengthOf(g).hours)}`)}
+    ${shelf('You are probably close to the end','You have spent about as long on these as they usually take, and never called them finished.',nearly,g=>`${core.hoursText(g.hours)} of about ${core.lengthText(core.lengthOf(g).hours)}`)}
     ${veteran?shelf(`Because you put ${Math.round(veteran.hours)} hours into ${esc(veteran.name)}`,'The closest things you own and have barely touched.',like,g=>core.sharedTags(veteran,g,2).map(esc).join(', ')):''}
     ${shelf('Critics shrugged, players did not','The biggest gaps between reviews and Steam players.',daily(split,14,'split'),g=>`Players ${g.rating.toFixed(0)}%`)}
     <section class="today"><h3>Today’s game</h3><button type="button" class="today-card" data-open="${day.appid}">${cover(day)}<span><b>${esc(day.name)}</b><small>One game a day, the same all day. ${esc(core.reasons(day)[0])}</small></span></button></section>`;

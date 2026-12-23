@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 const store=new Map();
 globalThis.window=globalThis;
 globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
-for(const f of ['library.js','tags.js','critics.js'])(0,eval)(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+for(const f of ['library.js','tags.js','critics.js','lengths.js'])(0,eval)(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
 const core=await import('../js/core.js'),{parse}=await import('../js/ask.js');
 const F=o=>({...core.DEFAULTS,terms:[],...o});
 
@@ -30,7 +30,7 @@ test('an empty chart comes with a way out',()=>{
 test('reasons are sentences',()=>{for(const g of core.GAMES)for(const s of core.reasons(g,F()))assert.match(s,/^[A-Z].*[.]$/,s)});
 test('typed requests become filters',()=>{
   const cases=[
-    ["short co-op horror, nothing I've played",{time:'60',company:'friends',mood:'horror',play:'unplayed'},[]],
+    ["short co-op horror, nothing I've played",{length:'evening',company:'friends',mood:'horror',play:'unplayed'},[]],
     ['something like hollow knight',{},['like']],
     ['I have two hours and want a good story',{time:'180',mood:'story'},[]],
     ['turn-based, no fantasy, rated 85+',{rating:'85'},['Turn-Based','!Fantasy']],
@@ -46,10 +46,10 @@ test('typed requests become filters',()=>{
     ['I would like a story game',{mood:'story'},[]],
     ['deck-building roguelike',{},['Deckbuilding','Rogue-like']],
     ['long day',{energy:'dead'},[]],
-    ['something short, under 5 hours',{time:'60'},[]],
-    ['20+ hour rpg',{time:'night'},['RPG']],
+    ['something short, under 5 hours',{length:'evening'},[]],
+    ['20+ hour rpg',{length:'long'},['RPG']],
     ['critics 85+',{critics:'85'},[]],
-    ['kısa korku oyunu',{time:'60',mood:'horror'},[]],
+    ['kısa korku oyunu',{length:'evening',mood:'horror'},[]],
     ['Terraria gibi, yorgunum',{energy:'dead'},['like']],
     ['korku olmasın, zombili',{},['!horror','Zombies']],
     ['arkadaşlarla yarım saat komik bir şey',{company:'friends',time:'30'},['Funny']],
@@ -59,7 +59,32 @@ test('typed requests become filters',()=>{
     ['bana Terraria gibi bir oyun öner',{},['like']],
     ['açık dünya',{},['Open World']],
     ['at least 90 minutes',{time:'180'},[]],
-    ['85+ on metacritic',{critics:'85'},[]]
+    ['85+ on metacritic',{critics:'85'},[]],
+    ['something I can finish in one evening',{length:'evening'},[]],
+    ['a story I can beat in 10 hours',{mood:'story',length:'weekend'},[]],
+    ['a weekend game',{length:'weekend'},[]],
+    ['a 6 hour game',{length:'weekend'},[]],
+    ['short sessions',{time:'60'},[]],
+    ['under 3 hours',{time:'180'},[]],
+    ['nothing too long',{length:'weekend'},[]],
+    ['long rpg',{length:'long'},['RPG']],
+    ['I have the whole weekend',{time:'night'},[]],
+    ['finish something I started',{special:'finish',play:'under10'},[]],
+    ['takes 60 hours',{length:'long'},[]],
+    ['over 40 hours',{length:'long'},[]],
+    ['no more than 10 hours',{length:'weekend'},[]],
+    ['less than 10 hours long',{length:'weekend'},[]],
+    ['finish a story in a weekend',{mood:'story',length:'weekend'},[]],
+    ['bu akşam ne oynasam',{},[]],
+    ['bir akşamda biten korku oyunu',{length:'evening',mood:'horror'},[]],
+    ['10 saatte biten hikayeli oyun',{length:'weekend',mood:'story'},[]],
+    ['5 saatten kısa bir şey',{length:'evening'},[]],
+    ['8 saatlik oyun',{length:'weekend'},[]],
+    ['iki saatim var',{time:'180'},[]],
+    ['2 saatlik vaktim var',{time:'180'},[]],
+    ['hafta sonu için bir oyun',{length:'weekend'},[]],
+    ['uzun olmasın',{length:'weekend'},[]],
+    ['uzun soluklu strateji',{length:'long',mood:'strategy'},[]]
   ];
   for(const [text,set,terms] of cases){const r=parse(text);assert.deepEqual(r.set,set,text);assert.deepEqual(r.terms.map(t=>t.type==='like'?'like':(t.not?'!':'')+t.id),terms,text);assert.deepEqual(r.unknown,[],text)}
   assert.deepEqual(parse('spicy horror').unknown,['spicy']);
@@ -74,6 +99,22 @@ test('critics: no IGN, sane scores, honest averages',()=>{
     if((c.s||[]).length>=3&&!(c.of&&(c.mc||c.oc))){full++;assert.ok(Math.abs(c.c-c.s.reduce((a,x)=>a+x[2],0)/c.s.length)<=.51,g.name)}}
   assert.ok(n>500&&full>300,`${n} scores, ${full} from three or more outlets`);
   for(const g of core.pool(F({critics:'80'})))assert.ok(core.criticScore(g)>=80);
+});
+test('lengths: limits only let in games whose length is known',()=>{
+  const fits=l=>core.pool(F({risk:'balanced',play:'all',rating:'0',length:l})),evening=fits('evening'),weekend=fits('weekend');
+  assert.ok(evening.length>=30,`${evening.length} games for an evening`);assert.ok(weekend.length>evening.length);
+  for(const g of evening){assert.ok(core.lengthOf(g).sure>0&&core.lengthOf(g).sure<=4.5&&!core.noEnd(g),g.name);assert.ok(weekend.includes(g),g.name)}
+  for(const g of fits('long'))assert.ok(core.noEnd(g)||core.lengthOf(g).hours>=25,g.name);
+  for(const name of ['Fallout','The Elder Scrolls III: Morrowind','Half-Life','Sid Meier\'s Civilization® V'])assert.ok(!evening.some(g=>g.name.startsWith(name)&&g.name.length<name.length+30&&!/Opposing/.test(g.name)&&g.name.split(':')[0]===name.split(':')[0]),name);
+  for(const g of core.deck('nearly'))assert.ok(g.hours>=2&&!['finished','dropped'].includes(core.statusOf(g)),g.name);
+  for(const g of core.GAMES){const l=core.lengthOf(g);if(l)assert.ok(l.hours>=0&&l.hours<5000&&(!l.hltb||Number.isInteger(l.hltb)),g.name)}
+});
+test('a time to finish from IGDB replaces the typical playtime',()=>{
+  const g=core.GAMES.find(g=>g.name==='Portal 2'),keep=window.LENGTHS[g.appid];
+  window.LENGTHS[g.appid]=[8.3,0,7231,8.5,13.6,22];const l=core.lengthOf(g);
+  assert.deepEqual([l.hours,l.sure,l.finish,l.all],[8.5,8.5,true,22]);assert.ok(core.reasons(g,F()).some(r=>/^The story takes about 8.5 h/.test(r)));assert.ok(core.lengthFits(g,'weekend')&&!core.lengthFits(g,'evening'));
+  window.LENGTHS[g.appid]=[0,0,7231];assert.equal(core.lengthOf(g).hours,0);assert.ok(!core.lengthFits(g,'weekend'));
+  window.LENGTHS[g.appid]=keep;
 });
 test('every deck is made of games you can pick',()=>{
   for(const [id] of core.deckNames())for(const g of core.deck(id))assert.ok(g?.appid,id);

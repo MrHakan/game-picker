@@ -22,18 +22,26 @@ const MOOD_WORDS=[
   [/^(strateg(y|ic)|tactics|tactical)\b/,'strategy'],[/^(souls( ?like)?s?( pain)?|soulsborne|punishing|brutal|suffer(ing)?|pain)\b/,'souls'],[/^(sweaty|competitive|ranked|pvp)\b/,'sweat'],
   [/^(brain ?off|mindless|brainless|no thinking|podcast game)\b/,'brainoff'],[/^(sandbox|build(ing|er)?|creative|crafting)\b/,'sandbox'],[/^(medieval|knights?|castles?|swords?)\b/,'medieval'],[/^(horror|scary|spooky|creepy|frightening|terrifying)\b/,'horror']
 ];
-const SKIP=new Set("a an the and or with in on of for to is it its it's i i'm im me my we us some something anything someone game games play playing please want wanna need give show find pick feel feeling like mood just maybe really very kind sort type have has got about around that this tonight today evening but one where can be good nice any then so lets let's let set style setting no not without nothing than which would could i'd i've ive time left do does get us're there from at up out more bit little lot too also only ones".split(' '));
+const SKIP=new Set("a an the and or with in on of for to is it its it's i i'm im me my we us some something anything someone game games play playing please want wanna need give show find pick feel feeling like mood just maybe really very kind sort type have has got about around that this tonight today evening but one where can be good nice any then so lets let's let set style setting no not without nothing than which would could i'd i've ive time left do does get us're there from at up out more bit little lot too also only ones finish complete".split(' '));
 const hoursToTime=h=>h<=.6?'30':h<=1.4?'60':h<=4?'180':'night';
 const criticStep=v=>String([0,70,80,85,90].filter(x=>x<=v).pop());
+/* How long the whole game takes, not tonight's sitting. */
+const hoursToLength=h=>h<=5?'evening':h<=14?'weekend':'weeks',spanToLength=s=>/weekend/.test(s)?'weekend':/week/.test(s)?'weeks':'evening';
 const hoursToPlay=h=>h<=2?'under2':h<=5?'under5':'under10';
 
 /* Each phrase: [pattern at the current position, what it sets]. First match wins. */
 const PHRASES=[
+  [/^(?:finish(?:ed|able)?|beat(?:able|en)?|complet(?:e|ed|able)|done|over(?= in)|takes?|lasts?)(?: it| them)?(?: in| within)?(?: about| around| under| less than| at most| up to| max)? (?:(\d+(?:\.\d+)?) ?(?:h|hrs?|hours?)|((?:one|an?|a single|this|the|1) (?:evening|night|sitting|day|weekend|week)|(?:a )?(?:few|couple(?: of)?) (?:evenings|days|weeks)|tonight))\b/,m=>({length:m[1]?(+m[1]>30&&/^(takes?|lasts?)/.test(m[0])?'long':hoursToLength(+m[1])):spanToLength(m[2])})],
+  [/^(\d+(?:\.\d+)?) ?(?:h|hrs?|hours?) (?:long|total|in total|to (?:beat|finish|complete)|games?|campaigns?)\b/,m=>({length:+m[1]>30?'long':hoursToLength(+m[1])})],
+  [/^(?:one|a single|single) (?:evening|sitting|night)(?: long)?(?: games?)?\b/,()=>({length:'evening'})],
   [/^(never|not|haven't|havent|nothing|un|new)( i'?ve| i have| ever| yet| even)*( (played|launched|opened|touched|tried|started|to me))+( yet| before)?\b|^(unplayed|untouched|unopened)\b|^something new\b/,()=>({play:'unplayed'})],
   [/^(under|less than|below) (\d+) ?(h|hrs?|hours?) (played|in|of playtime|on it)\b/,m=>({play:hoursToPlay(+m[2])})],
-  [/^(finish|continue|complete|pick back up|go back to|already started|half finished)( something| a game)?( i('ve)? started)?\b/,()=>({special:'finish',play:'under10'})],
+  [/^(?!\w+ .*\bin (?:a|an|one|\d+)\b)(finish|continue|complete|pick back up|go back to|already started|half finished)( something| a game)?( i('ve)? started)?\b/,()=>({special:'finish',play:'under10'})],
   [/^(hidden gems?|underrated|overlooked|obscure)\b/,()=>({special:'hidden'})],
   [/^(forgotten|ancient|buried)\b/,()=>({special:'archaeology'})],
+  [/^(?:under|less than|shorter than|below|at most|max) (\d+(?:\.\d+)?) ?(?:h|hrs?|hours?)(?: long| total)?\b/,m=>+m[1]>=4?{length:hoursToLength(+m[1])}:null],
+  [/^(over |more than |longer than |at least )?(\d+) ?(\+|plus)? ?(?:h|hrs?|hours?)\b/,m=>+m[2]>=12?{length:m[1]||m[3]||+m[2]>=25?'long':'weeks'}:null],
+  [/^medium length\b/,()=>({length:'weekend'})],
   [/^(under|less than|shorter than|below|at most|max) (\d+(\.\d+)?) ?(h|hrs?|hours?|m|mins?|minutes?)\b/,(m,set)=>{const o=['30','60','180'],t=hoursToTime(/^h/.test(m[4])?+m[2]:m[2]/60),i=Math.min(t==='night'?2:o.indexOf(t),o.includes(set.time)?o.indexOf(set.time):2);return {time:o[i]}}],
   [/^(\d+(\.\d+)?) ?(\+|plus) ?(h|hrs?|hours?|m|mins?|minutes?)\b/,m=>({time:hoursToTime(/^h/.test(m[4])?+m[1]:m[1]/60)})],
   [/^(critics?'?s?( score)?|metacritic|opencritic)( of| over| above| at least)? ([5-9]\d) ?(%|\+|or (better|more|higher|above))?/,m=>({critics:criticStep(+m[4])})],
@@ -47,8 +55,10 @@ const PHRASES=[
   [/^(?:at least |over |above |more than )?(\d+(\.\d+)?) ?(h|hrs?|hours?)\b/,m=>({time:hoursToTime(+m[1])})],
   [/^(an|one) hour\b/,()=>({time:'60'})],[/^((a )?(couple|few)( of)?|two|three) hours\b/,()=>({time:'180'})],
   [/^(long|hard|rough) day\b/,()=>({energy:'dead'})],
-  [/^(all (night|day|evening|weekend)|(the )?whole (night|day|evening|weekend)|weekend|long haul|epic)\b/,()=>({time:'night'})],
-  [/^(quick|bite ?sized|tiny|fast)\b/,()=>({time:'30'})],[/^(short|small)( session| game)?s?\b/,()=>({time:'60'})],[/^(long|big|huge|deep)( session| game)?s?\b/,()=>({time:'night'})],
+  [/^(all (night|day|evening|weekend)|(the )?whole (night|day|evening|weekend))\b/,()=>({time:'night'})],
+  [/^((the |this |a )?weekend( long)?( games?)?)\b/,()=>({length:'weekend'})],
+  [/^(quick|bite ?sized|tiny|fast)\b/,()=>({time:'30'})],[/^(short|small) (session|sitting)s?\b/,()=>({time:'60'})],[/^long (session|sitting|night|evening)s?\b/,()=>({time:'night'})],
+  [/^(short|small)( games?)?\b/,()=>({length:'evening'})],[/^(long haul|long|big|huge|deep|epic)( games?)?\b/,()=>({length:'long'})],
   [/^(with (my |the |some )?(friends?|crew|lads|boys|girls|squad|mates|others|people)|multi ?player|co ?op|coop|together|friends)\b(?! campaign)/,()=>({company:'friends'})],
   [/^(alone|solo|by myself|on my own|single ?player|just me|offline|at sea)\b/,()=>({company:'solo'})],
   [/^(controller|gamepad|pad|sofa|couch|tv)\b(?! co)/,()=>({device:'controller'})],[/^(steam ?deck|deck|handheld|in bed|bed)\b/,()=>({device:'handheld'})],[/^(keyboard( and mouse)?|mouse|desk|kbm)\b/,()=>({device:'kbm'})],
@@ -86,7 +96,10 @@ function tagAt(words){
 
 /* Turkish requests are turned into the English words above first. "x gibi" and "x olmasın" come after their noun. */
 const TURKISH=[
-  [/\byarim saat(im|lik)?\b/g,'half an hour'],[/\b(bir|1) saat(im|lik)?\b/g,'an hour'],[/\b(iki|uc) saat(im|lik)?\b/g,'two hours'],[/\b(\d+) saat(im|lik)?\b/g,'$1 hours'],[/\b(\d+) (dakika|dk)(m|lik)?\b/g,'$1 minutes'],[/\b(butun|tum) (gece|aksam|gun)\b/g,'all night'],
+  [/\b(?:bir|tek|1) (?:aksam|gece|gun|oturus)(?:da|de|ta|lik|luk)(?: (?:bit\w*|suren))?\b/g,'one evening'],[/\bhafta ?sonu(?:nda|na|luk|nu)?(?: (?:bit\w*|icin))?\b/g,'weekend'],
+  [/\b(\d+(?:\.\d+)?) saat(?:te|de|ten az|ten kisa|den kisa|lik|i gecmeyen)?(?: (?:surede))? (?:bit\w*|sur(?:en|sun|ecek))\b/g,'beat in $1 hours'],[/\b(\d+(?:\.\d+)?) saat(?:ten|den) (?:kisa|az)\b/g,'beat in $1 hours'],[/\b(\d+) saat(?:ten|den) (?:uzun|fazla)\b/g,'$1+ hours'],
+  [/\b(\d+) saatlik(?! (?:vakt|vakit|zaman|surem))\b/g,'$1 hours long'],[/\bkisa sure(?:de|n|li)?(?: bit\w*)?\b/g,'short'],[/\buzun (?:soluklu|sureli|suren)\b/g,'long'],[/\bkisa oturum\w*\b/g,'short session'],[/\b(?:vaktim|zamanim|surem|biten|bitsin|bitecek|sursun|ne oynasam|ne oynayayim|ne oynayalim)\b/g,'something'],
+  [/\byarim saat(im|lik)?\b/g,'half an hour'],[/\b(bir|1) saat(im|lik)?\b/g,'an hour'],[/\b(iki|uc) saat(im|lik)?\b/g,'two hours'],[/\b(\d+) saat(im|lik)?\b/g,'$1 hours'],[/\b(\d+) (dakika|dk)(m|lik)?\b/g,'$1 minutes'],[/\b((butun|tum) (gece|aksam|gun)|gece boyu)\b/g,'all night'],
   [/\b(hic )?(oynamadigim|acmadigim|denemedigim)\b/g,'never played'],[/\b(arkadas(lar)?(im)?(la|larla|lar)?|arkadaslarimla|beraber|birlikte)( oyna\w*)?\b/g,'with friends'],[/\b(tek basima|yalniz|tek kisilik)\b/g,'alone'],
   [/\b(cok )?(yorgunum|yorgun|bitkinim|uykum var)\b/g,'tired'],[/\bacik dunya\b/g,'open world'],[/\bhayatta kalma\b/g,'survival'],[/\b(elestirmenlerin (sevdigi|begendigi)|odullu)\b/g,'critically acclaimed'],
   [/\bkorku\w*\b/g,'horror'],[/\bkisa\b/g,'short'],[/\buzun\b/g,'long'],[/\b(hikaye|hikayeli|senaryolu)\b/g,'story'],[/\bstrateji\b/g,'strategy'],[/\b(rahat|sakin|rahatlatici|dinlendirici)\b/g,'chill'],[/\b(kesif|kesfetmeli)\b/g,'exploration'],[/\bzor\b/g,'punishing'],[/\bkolay\b/g,'easy'],[/\brekabetci\b/g,'competitive'],[/\bortacag\b/g,'medieval'],
@@ -94,7 +107,7 @@ const TURKISH=[
   [/\b(oyun(u|lar|lari)?|bir ?sey(ler)?|istiyorum|isterim|olsun|bana|ama|ve|icin|bu|bir|aksam|gece|gun|cok|biraz|var|oynamak|oynayalim|oneri|oner|ver)\b/g,'something'],
 ];
 function english(s){
-  if(!/\b(gibi|olmasin|istemiyorum|haric|oyun\w*|istiyorum|saat\w*|dakika\w*|korku\w*|kisa|uzun|hikaye\w*|strateji|sakin|rahat|yorgun\w*|arkadas\w*|oynamadigim|yalniz|tek basima|bir ?sey\w*|olsun|uzay|komik|korsan\w*|savas|yaris|zombi(li)?|ortacag|bulmaca|nisanci|tarzi|benzeri|acik dunya|hayatta kalma|gizlilik|rekabetci|kesif|butun gece|yarim saat|iyi puanli|odullu|kolay|beraber|birlikte|cok oyunculu)\b/.test(s))return s;
+  if(!/\b(hafta ?sonu\w*|(bir|tek|bu) (aksam|gece|gun|oturus)\w*|biten|gibi|olmasin|istemiyorum|haric|oyun\w*|istiyorum|saat\w*|dakika\w*|korku\w*|kisa|uzun|hikaye\w*|strateji|sakin|rahat|yorgun\w*|arkadas\w*|oynamadigim|yalniz|tek basima|bir ?sey\w*|olsun|uzay|komik|korsan\w*|savas|yaris|zombi(li)?|ortacag|bulmaca|nisanci|tarzi|benzeri|acik dunya|hayatta kalma|gizlilik|rekabetci|kesif|butun gece|gece boyu|yarim saat|iyi puanli|odullu|kolay|beraber|birlikte|cok oyunculu)\b/.test(s))return s;
   s=s.replace(/([^,]+?) (gibi|tarzi|benzeri)\b/g,(all,c)=>{const w=c.trim().split(' ');for(let i=0;i<w.length;i++)if(gameAt(w.slice(i))?.used===w.length-i)return ` ${w.slice(0,i).join(' ')}, like ${w.slice(i).join(' ')},`;return all});
   s=s.replace(/((acik dunya|hayatta kalma|cok oyunculu|\S+)( ve \S+)?)( oyun\w*| bir ?sey\w*| bir sey)? (olmasin|olmayan|istemiyorum|sevmiyorum|haric|degil)\b/g,(_,n)=>`, no ${n.replace(' ve ',' or ')},`).replace(/(\d),(\d) saat/g,'$1.$2 saat');
   for(const [re,to] of TURKISH)s=s.replace(re,to);return s.replace(/(something ?)+/g,'something ').replace(/^[ ,]+/,'').replace(/ ,/g,',').replace(/\s+/g,' ').trim();
@@ -111,10 +124,12 @@ export function parse(text){
     if((m=s.match(/^(rated )?(under|below|less than) [1-9]\d ?%( rating| rated)?/))){unknown.push(m[0]);s=s.slice(m[0].length).trim();continue} // there is no upper limit to set
     let done=false;
     const lead=tagAt(s.split(' ')),longer=m=>lead?.tag&&lead.used>1&&lead.used>m[0].trim().split(' ').length;
-    if(!not)for(const [re,fn] of PHRASES){m=s.match(re);if(m&&m[0]&&!longer(m)){Object.assign(set,fn(m,set));s=s.slice(m[0].length).trim();done=true;break}}
+    if(!not)for(const [re,fn] of PHRASES){m=s.match(re);const got=m&&m[0]&&!longer(m)&&fn(m,set);if(got){Object.assign(set,got);s=s.slice(m[0].length).trim();done=true;break}}
     if(done)continue;
     if((m=s.match(/^(not|no|without|nothing|anything but|except|non|isn't|isnt|avoid|hate|(don't|dont|do not)(?! (know|mind|care(?! about)))|never(?! (get|done|mind))|(sick|tired|bored) of) /))){not=true;used=false;s=s.slice(m[0].length);continue}
     if(not&&(m=s.match(/^(multi ?player|co ?op|friends|pvp|online)\b/))){set.company='solo';used=true;s=s.slice(m[0].length).trim();continue}
+    if(not&&(m=s.match(/^(?:over|more than|longer than|above|past) (\d+) ?(?:h|hrs?|hours?)(?: long)?\b/))){Object.assign(set,+m[1]<4?{time:hoursToTime(+m[1])}:{length:hoursToLength(+m[1])});used=true;s=s.slice(m[0].length).trim();continue}
+    if(not&&(m=s.match(/^(?:too |very |so |that |overly )*(?:(long|huge|big|epic|endless)|short|small|tiny|quick)( games?)?\b/))){set.length=m[1]?'weekend':'long';used=true;s=s.slice(m[0].length).trim();continue}
     for(const [re,mood] of MOOD_WORDS){m=s.match(re);if(!m||longer(m))continue;used=true;if(!not&&!set.mood)set.mood=mood;else if(set.mood!==mood||not)term({type:'mood',id:mood});s=s.slice(m[0].length).trim();done=true;break}
     if(done)continue;
     const words=s.split(' '),tag=tagAt(words);

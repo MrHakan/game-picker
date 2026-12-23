@@ -1,0 +1,119 @@
+"""Run with: python3 -m unittest discover tests   (no network needed)"""
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
+import update_lengths as u  # noqa: E402
+import update_library as lib  # noqa: E402
+
+
+class Entries(unittest.TestCase):
+    def test_typical_playtime_needs_enough_reviews(self):
+        self.assertEqual(u.entry({}, {'med': 498, 'avg': 600, 'pos': 900, 'neg': 20}), [8.3, 1])
+        self.assertEqual(u.entry({}, {'med': 498, 'pos': 30, 'neg': 5}), [])
+        self.assertEqual(u.entry({}, None), [])
+
+    def test_places_stay_fixed_and_empty_ends_are_cut(self):
+        self.assertEqual(u.entry({'hltb': '7231'}, None), [0, 0, 7231])
+        self.assertEqual(u.entry({'igdb': [8.5, 0, 0, 12]}, {'med': 1200, 'avg': 9000, 'pos': 90, 'neg': 9}), [20, 0, 0, 8.5])
+
+    def test_a_median_is_only_a_length_when_people_stay_to_the_end(self):
+        self.assertTrue(u.settled({'med': 132, 'avg': 230, 'tags': ['Walking Simulator', 'Story Rich', 'Open World']}))
+        self.assertTrue(u.settled({'med': 240, 'avg': 1340, 'tags': ['Puzzle-Platformer', 'Atmospheric']}))
+        self.assertTrue(u.settled({'med': 144, 'avg': 270, 'tags': ['Western', 'FPS']}))
+        self.assertFalse(u.settled({'med': 186, 'avg': 918, 'tags': ['RPG', 'Open World', 'Fantasy']}))
+        self.assertFalse(u.settled({'med': 156, 'avg': 474, 'tags': ['FPS', 'Classic']}))
+        self.assertFalse(u.settled({'med': 96, 'avg': 210, 'tags': ['Puzzle', 'Adventure']}, 'Toy Bricks Collection'))
+        self.assertFalse(u.settled({'med': 18, 'avg': 24, 'tags': ['Action', 'Sci-fi']}))
+
+
+class IGDB(unittest.TestCase):
+    def answer(self, url, data=None, headers=None, tries=5):
+        body = data.decode()
+        if 'oauth2' in url:
+            return {'access_token': 't'}
+        self.assertEqual(headers['Authorization'], 'Bearer t')
+        self.assertEqual(headers['Client-ID'], 'id')
+        if url.endswith('external_games'):
+            self.assertIn('external_game_source = 1 & uid = ("620","621","999")', body)
+            return [{'game': 72, 'uid': '620'}, {'game': 72, 'uid': '621'}, {'game': 5, 'uid': 'other'}]
+        self.assertIn('game_id = (72)', body)
+        return [{'game_id': 72, 'hastily': 30600, 'normally': 50400, 'count': 40}]
+
+    def test_every_edition_gets_the_times_in_hours(self):
+        with mock.patch.object(u, 'fetch', self.answer), mock.patch.object(u.time, 'sleep'):
+            self.assertEqual(u.igdb(['620', '621', '999'], 'id', 'secret'), {'620': [8.5, 14.0, 0, 40], '621': [8.5, 14.0, 0, 40]})
+
+    def test_a_refused_key_keeps_what_is_known(self):
+        with mock.patch.object(u, 'fetch', lambda *a, **k: None):
+            self.assertIsNone(u.igdb(['620'], 'id', 'wrong'))
+
+
+PROFILE = '''<?xml version="1.0"?><profile><steamID64>7</steamID64><mostPlayedGames>
+<mostPlayedGame><gameName><![CDATA[Portal 2]]></gameName><gameLink><![CDATA[https://steamcommunity.com/app/620]]></gameLink>
+<hoursPlayed>3.0</hoursPlayed><hoursOnRecord>1,204.5</hoursOnRecord></mostPlayedGame>
+<mostPlayedGame><gameName><![CDATA[Tom &amp; Jerry]]></gameName><gameLink><![CDATA[https://steamcommunity.com/app/99]]></gameLink>
+<hoursPlayed>0.4</hoursPlayed><hoursOnRecord>0.4</hoursOnRecord></mostPlayedGame>
+<mostPlayedGame><gameName><![CDATA[Half-Life]]></gameName><gameLink><![CDATA[https://steamcommunity.com/app/70]]></gameLink>
+<hoursPlayed>0.1</hoursPlayed><hoursOnRecord>2</hoursOnRecord></mostPlayedGame></mostPlayedGames></profile>'''
+
+
+class PublicProfile(unittest.TestCase):
+    PREV = {620: {'name': 'Portal 2', 'hours': 10, 'rating': 97.0, 'price': 9.99}, 70: {'name': 'Half-Life', 'hours': 5, 'rating': 95.0}}
+
+    def rows(self, page):
+        reply = mock.MagicMock()
+        reply.__enter__.return_value.read.return_value = page.encode()
+        with mock.patch.object(lib.urllib.request, 'urlopen', return_value=reply):
+            return {r['appid']: r for r in lib.rows_from_public_profile('7', self.PREV, {'level': 9, 'updated': 'x'})[0]}
+
+    def test_hours_go_up_new_games_appear_and_nothing_goes_down(self):
+        r = self.rows(PROFILE)
+        self.assertEqual(r[620]['minutes'], 72270)
+        self.assertEqual((r[99]['name'], r[99]['minutes'], r[99]['new']), ('Tom & Jerry', 24, True))
+        self.assertEqual(r[70]['minutes'], 300)
+
+    def test_a_login_page_or_a_private_profile_changes_nothing(self):
+        for page in ('<!DOCTYPE html><html>Sign in</html>', PROFILE.replace('>7<', '>8<'), '<profile><steamID64>7</steamID64></profile>'):
+            r = self.rows(page)
+            self.assertEqual({a: x['minutes'] for a, x in r.items()}, {620: 600, 70: 300})
+
+
+class Rotation(unittest.TestCase):
+    def test_oldest_first_and_a_failed_answer_changes_nothing(self):
+        rows = [{'appid': a, 'name': str(a), 'rating': 90.0, 'price': 5.0} for a in (1, 2, 3)]
+        cache = {'1': {'spy': {'at': '2026-12-01', 'pos': 5, 'neg': 1, 'tags': ['A']}}, '2': {'spy': {'at': '2026-11-01', 'pos': 5, 'neg': 1, 'tags': ['B'], 'genre': 'G'}}, '3': {'spy': None}}
+        asked = []
+
+        def answer(url, tries=4):
+            asked.append(int(url.rsplit('=', 1)[1]))
+            return {'appid': 2, 'positive': 500, 'negative': 5, 'median_forever': 498, 'average_forever': 860, 'tags': []} if asked[-1] == 2 else None
+
+        with mock.patch.object(lib, 'fetch_json', answer), mock.patch.object(lib.time, 'sleep'), mock.patch.object(lib, 'save_cache'), mock.patch('builtins.print'):
+            lib.rotate(cache, rows, 2)
+        self.assertEqual(asked, [3, 2])
+        self.assertIsNone(cache['3']['spy'])
+        self.assertEqual((cache['2']['spy']['med'], cache['2']['spy']['tags'], cache['2']['spy']['genre']), (498, ['B'], 'G'))
+        self.assertEqual([r['rating'] for r in rows], [90.0, 90.0, 90.0])
+
+
+class Prices(unittest.TestCase):
+    def refresh(self, items):
+        rows = [{'appid': a, 'price': 5.0} for a in (1, 2, 3)]
+        with mock.patch.object(lib, 'fetch_json', lambda url, tries=4: items and {'response': {'store_items': items}}), mock.patch.object(lib.time, 'sleep'), mock.patch('builtins.print'):
+            lib.refresh_prices(rows, 'tr')
+        return [r['price'] for r in rows]
+
+    def test_the_normal_price_not_the_sale(self):
+        sale = {'final_price_in_cents': '100', 'original_price_in_cents': '1000'}
+        self.assertEqual(self.refresh([{'appid': 1, 'best_purchase_option': sale}, {'appid': 2, 'is_free': True}, {'appid': 3}]), [10.0, 0.0, 5.0])
+
+    def test_all_or_nothing(self):
+        self.assertEqual(self.refresh([{'appid': 1, 'is_free': True}]), [5.0, 5.0, 5.0])
+        self.assertEqual(self.refresh(None), [5.0, 5.0, 5.0])
+
+
+if __name__ == '__main__':
+    unittest.main()

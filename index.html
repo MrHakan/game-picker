@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Game Picker · MrHakan's Steam library</title>
-<meta name="description" content="Eleven toys that decide what to play tonight from 980 Steam games, with scores from critics worth trusting.">
+<meta name="description" content="Twelve toys that decide what to play tonight from 980 Steam games, with scores from critics worth trusting.">
 <meta name="theme-color" content="#fbfdfe">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -17,7 +17,7 @@
 (()=>{let t;try{t=JSON.parse(localStorage.getItem('sbpTheme'))}catch{}
 if(!['day','dusk','night'].includes(t))t=matchMedia('(prefers-color-scheme: dark)').matches?'dusk':'day';document.documentElement.dataset.palette=t})();
 </script>
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <a class="skip" href="#view">Skip to the page</a>
@@ -42,6 +42,7 @@ if(!['day','dusk','night'].includes(t))t=matchMedia('(prefers-color-scheme: dark
 <script src="library.js"></script>
 <script src="tags.js"></script>
 <script src="critics.js"></script>
+<script src="lengths.js"></script>
 <script type="module" src="js/main.js"></script>
 <noscript><p style="padding:2rem">Game Picker needs JavaScript.</p></noscript>
 </body>

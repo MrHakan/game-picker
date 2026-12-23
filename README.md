@@ -1,6 +1,6 @@
 # Game Picker
 
-My "what do I play tonight?" site: eleven small toys that pick a game from my Steam library of 980, with scores from critics I trust and none from IGN.
+My "what do I play tonight?" site: twelve small toys that pick a game from my Steam library of 980, with scores from critics I trust and none from IGN.
 
 [![Live](https://img.shields.io/badge/live-mrhakan.github.io%2Fgame--picker-b01f73?style=for-the-badge&logo=githubpages&logoColor=white)](https://mrhakan.github.io/game-picker/)
 ![JavaScript](https://img.shields.io/badge/javascript-no%20build%20step-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
@@ -14,7 +14,7 @@ There is no backend and no Steam login. Everything it learns stays in the browse
 ## Choosing
 
 Start by saying what you feel like. Type it ("short co-op horror, never played", "something like
-Hollow Knight", "critically acclaimed strategy", or Turkish: "kısa korku oyunu") or tap the words in the sentence. The wall of
+Hollow Knight", "critically acclaimed strategy", "a story I can finish in one evening", or Turkish: "kısa korku oyunu", "10 saatte biten bir oyun") or tap the words in the sentence. The wall of
 covers follows along. Then press **Just pick one**, or make it a game:
 
 | Toy | How it picks |
@@ -23,6 +23,7 @@ covers follows along. Then press **Just pick one**, or make it a game:
 | **The wheel** | Spin it or flick it. Slices show the covers |
 | **Booster pack** | Tear it open, turn five cards, keep one. Rarity comes from the critics |
 | **Keep or pass** | Swipe right to keep, left to pass, up to play it now |
+| **Hourglass** | Say how many hours the game may take. Twelve that come close run through the neck, and the last one left wins |
 | **Claw machine** | Line it up, drop it, hope it holds. Grab it off centre and it can slip |
 | **Mind reader** | Up to seven questions, each chosen to split what is left in half, then a guess |
 | **The drop** | Balls through pegs. The first cover to catch two wins |
@@ -48,6 +49,18 @@ any one of them.
 About 650 of the 980 games have a score, and 430 of them have three or more outlets. For the rest
 the script found no reviews, and the site says so instead of guessing.
 
+## How long games take
+
+HowLongToBeat does not allow its data to be collected by any automated means (see its
+[robots.txt](https://howlongtobeat.com/robots.txt)), so the site links to a game's page there and
+gets its numbers elsewhere:
+
+- **Typical playtime** from SteamSpy: what the median owner has on the clock. For a short, linear game that is about its length. For an RPG or a strategy game it mostly says how soon people give up, so the site shows the number but does not filter by it. The rules are in `settled()` in `tools/update_lengths.py`.
+- **Time to finish** from [IGDB](https://api-docs.igdb.com/#game-time-to-beat): the story, with extras, and everything. This is the better source and replaces the first one wherever it has a game, but it needs a free key. See below.
+
+Lengths are used by the sentence on the front page ("that take one evening at most"), the
+Hourglass, two shelves, the game page, the library list and the log.
+
 ## The rest
 
 - **A game page** with reasons in plain words, the exact odds it had, screenshots, critics, similar games in the library, and buttons to launch it in Steam or share it as a picture
@@ -67,25 +80,33 @@ cd game-picker
 python3 -m http.server 8000
 ```
 
-Tests: `node --test tests/*.mjs`
+Tests: `node --test tests/*.mjs` and `python3 -m unittest discover tests`
 
 ## Updating the library
 
-### Automatically, every week
+### Automatically, every day
 
-`.github/workflows/refresh-library.yml` runs every Monday (and on demand from the Actions tab). It
-reads owned games and playtime from the Steam Web API, looks up tags, art and reviews for new
-games, commits what changed and redeploys. To turn it on:
+`.github/workflows/refresh-library.yml` runs every morning (and on demand from the Actions tab),
+commits what changed and redeploys. It needs no key: the public Steam profile lists the games
+played in the last two weeks with their total playtime, so hours stay current and a new game shows
+up once it has been started. It also refreshes store prices, 40 typical playtimes a day, and looks
+up tags, art and reviews for new games.
 
-1. Get a Steam Web API key at <https://steamcommunity.com/dev/apikey>.
-2. Add it as a repository secret named `STEAM_API_KEY` (Settings → Secrets and variables → Actions).
-3. Make sure your Steam profile's **Game details** are public.
+Keys make it better. Add them as repository secrets (Settings → Secrets and variables → Actions):
 
-Without the secret the workflow does nothing. The same refresh works locally:
+| Secret | What it adds | Where to get it |
+| --- | --- | --- |
+| `STEAM_API_KEY` | The whole library every day, including games bought but never started | <https://steamcommunity.com/dev/apikey>. The profile's **Game details** must be public |
+| `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | How long games take to finish | [Register an app](https://api-docs.igdb.com/#account-creation) with a free Twitch account |
+
+SteamDB is not used by the workflow, because its robots.txt closes the calculator to bots.
+
+The same refresh works locally:
 
 ```bash
-STEAM_API_KEY=your-key python3 tools/update_library.py --steam-api --fetch
+python3 tools/update_library.py --public --fetch          # or: STEAM_API_KEY=... --steam-api --fetch
 python3 tools/update_critics.py
+python3 tools/update_lengths.py
 ```
 
 `update_critics.py` only looks up games it has not seen, plus any whose last lookup failed. `--all` starts over, which takes a while
@@ -95,7 +116,7 @@ because Wikipedia limits how fast it can be read.
 
 1. Open `https://steamdb.info/calculator/<SteamID64>/?all_games` and wait for the games table to load.
 2. Save the page as a single file (`.mht`) or as HTML.
-3. Run `python3 tools/update_library.py path/to/page.mht --fetch`, then `python3 tools/update_critics.py`.
+3. Run `python3 tools/update_library.py path/to/page.mht --fetch`, then `python3 tools/update_critics.py` and `python3 tools/update_lengths.py`.
 
 Tiers and taste flags already in `library.js` are kept, and games past 10 hours move to "Played enough".
 
@@ -110,6 +131,7 @@ Tiers and taste flags already in `library.js` are kept, and games past 10 hours 
 | `js/toys/` | One file per toy, listed in `js/toys/index.js` |
 | `js/chart.js` | Draws the sea chart |
 | `library.js`, `tags.js` | Generated: games and their Steam tags |
+| `lengths.js` | Generated: typical playtimes, times to finish and HowLongToBeat page numbers |
 | `critics.js`, `about.json` | Generated: reviews and cover art paths; descriptions and screenshots |
 | `tools/` | The scripts that generate those files, and their caches |
 | `sw.js`, `manifest.webmanifest`, `icons/`, `fonts/` | Offline cache, install metadata, icons, and the Commissioner typeface |
@@ -120,5 +142,6 @@ Tiers and taste flags already in `library.js` are kept, and games past 10 hours 
 
 Outlet scores come from the review tables of English Wikipedia articles (CC BY-SA 4.0), found
 through Wikidata. Averages are OpenCritic's and Metacritic's. Playtime, tags, descriptions and art
-come from Steam, SteamDB and SteamSpy. Game art belongs to its publishers. Commissioner is
+come from Steam, SteamDB and SteamSpy. Times to finish are IGDB's, and HowLongToBeat page numbers
+come from Wikidata (CC0). Game art belongs to its publishers. Commissioner is
 licensed under the SIL Open Font License.

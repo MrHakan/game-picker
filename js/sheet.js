@@ -37,10 +37,18 @@ function critics(g){
     ${n?`<ul class="outlets">${c.s.map(([o,text,v])=>`<li><span>${esc(OUTLETS[o])}</span><i><b style="width:${v}%"></b></i><strong>${esc(text)}</strong></li>`).join('')}</ul>`:''}
     <p class="src">${avg.join(' · ')}${avg.length?' · ':''}<a href="${c.w?`https://en.wikipedia.org/wiki/${encodeURIComponent(c.w.replace(/ /g,'_'))}#Reception`:`https://www.metacritic.com/search/${encodeURIComponent(g.name)}/`}" target="_blank" rel="noopener">Where these come from</a></p></section>`;
 }
+/* Bars on one scale: your hours against what the game takes. */
+function howLong(g){
+  const l=core.lengthOf(g),end=!core.noEnd(g),url=l?.hltb?`https://howlongtobeat.com/game/${l.hltb}`:`https://howlongtobeat.com/?q=${encodeURIComponent(g.name.replace(/[™®©]/g,''))}`,link=`<a href="${url}" target="_blank" rel="noopener">${l?.hltb?'Its page on':'Look it up on'} HowLongToBeat</a>`;
+  if(!l?.hours)return `<section class="g-length"><h3>How long?</h3><p>${end?'No one has timed this one.':'It has no end.'} ${end?link+'.':''}</p></section>`;
+  const rows=l.finish?[['Story',l.story],['With extras',l.normal],['Everything',l.all]].filter(r=>r[1]):[['Typical player',l.typical]],max=Math.max(g.hours,...rows.map(r=>r[1])),bar=([n,h],mine)=>`<li class="${mine?'mine':''}"><span>${n}</span><i><b style="width:${Math.max(1,h/max*100)}%"></b></i><strong>${h?core.lengthText(h):'0 h'}</strong></li>`;
+  return `<section class="g-length"><h3>${!end?'No end in sight':l.finish?`${core.lengthText(l.hours)} to the credits`:l.sure?`About ${core.lengthText(l.hours)}`:`${core.lengthText(l.hours)} is typical`}</h3><ul class="outlets">${rows.map(r=>bar(r)).join('')}${bar(['You',g.hours],true)}</ul>
+    <p class="src">${l.finish?'Times from IGDB’s players.':l.sure?'What the median owner has on the clock (SteamSpy), which for a game like this is close to its length.':'What the median owner has on the clock (SteamSpy). Many people leave a game like this early, so expect it to be longer.'}${end?` ${link}.`:''}</p></section>`;
+}
 const render=()=>keepFocus(box,draw);
 function draw(){
   const {g,pick,chance,from}=current,i=core.info(g),fav=db.favs.has(g.appid),pin=db.pins.has(g.appid),odds=core.weigh(g),same=core.similarTo(g,6),locked=core.commitment(),h=core.hero(g)||core.header(g);
-  const facts=[g.hours?`${core.hoursText(g.hours)} played`:'Never launched',`Plays in ${core.SESSION_TEXT[i.session]}`,g.price==null?'':g.price===0?'Free to play':`$${g.price.toFixed(2)} in the store`].filter(Boolean);
+  const len=core.lengthOf(g),facts=[g.hours?`${core.hoursText(g.hours)} played`:'Never launched',core.noEnd(g)?'No end':len?.hours?len.sure?`About ${core.lengthText(len.hours)} long`:`Typical player: ${core.lengthText(len.hours)}`:'',`Plays in ${core.SESSION_TEXT[i.session]}`,g.price==null?'':g.price===0?'Free to play':`$${g.price.toFixed(2)} at full price`].filter(Boolean);
   box.innerHTML=`<div class="g">
     <div class="g-hero" style="background-image:url('${h}')"></div><button class="btn icon g-close" type="button" data-act="close" aria-label="Close">${icon('close')}</button>
     <header class="g-head">${cover(g,'g-cover',true)}<div><p class="kicker">${pick?`Tonight you play${chance&&from>1?` <small>it had a ${chance>.5?Math.round(chance*100)+'%':'1 in '+Math.round(1/chance)} chance</small>`:''}`:'A closer look'}</p><h2 class="g-name${g.name.length>30?' long':''}" tabindex="-1">${esc(g.name)}</h2><p class="facts">${facts.map(f=>`<span>${f}</span>`).join('')}</p></div></header>
@@ -50,7 +58,7 @@ function draw(){
       <div class="g-tools"><button class="btn quiet" type="button" data-act="fav" aria-pressed="${fav}">${icon('fav')}${fav?'Favorite':'Favorite it'}</button><button class="btn quiet" type="button" data-act="pin" aria-pressed="${pin}">${icon('pin')}${pin?'Pinned':'Pin it'}</button><button class="btn quiet" type="button" data-act="store">${icon('store')}Store page</button><button class="btn quiet" type="button" data-act="share">${icon('share')}Share</button></div>
       <div id="gAbout" class="g-about"></div>
       <div class="after"><h3>How did it go?</h3><div class="row"><button class="chip" type="button" data-act="play">Playing it now</button><button class="chip" type="button" data-act="love">Loved it</button><button class="chip" type="button" data-act="skip">Not for me</button><button class="chip" type="button" data-act="notToday">Not today</button></div><label class="inline-field"><span>Status</span><select id="statusSelect">${Object.entries(STATUSES).map(([k,v])=>`<option value="${k}" ${core.statusOf(g)===k?'selected':''}>${v}</option>`).join('')}</select></label></div>
-    </div><div class="g-right">${critics(g)}
+    </div><div class="g-right">${critics(g)}${howLong(g)}
       <details class="odds"><summary>What went into its odds</summary><table>${odds.rows.map(([n,v])=>`<tr><td>${esc(n)}</td><td>${v>0?'+':'−'}${Math.abs(v).toFixed(0)}</td></tr>`).join('')}<tr class="sum"><td>Its weight in the draw</td><td>${odds.total.toFixed(0)}</td></tr></table><p class="muted">${TIERS[g.tier]}. ${[...i.moods].filter(m=>MOODS[m]).map(m=>MOODS[m]).join(', ')||'No mood'}. Steam tags: ${esc(core.tagsOf(g).slice(0,8).join(', ')||(g.tags||[]).join(', ')||'none')}.</p></details></div></div>
     ${same.length?`<section class="same"><h3>More like this in your library</h3><div class="rail">${same.map(x=>`<button type="button" class="pick-card" data-open="${x.appid}">${cover(x)}${stamp(core.criticScore(x))}<b>${esc(x.name)}</b></button>`).join('')}</div></section>`:''}</div>`;
 }

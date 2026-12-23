@@ -4,7 +4,7 @@ const root=globalThis;
 export const GAMES=(root.GAMES||[]).map(g=>({...g,rating:g.rating??null,coop:!!g.coop,wheelEligible:g.wheelEligible!==false}));
 export const PROFILE=root.PROFILE||{};
 export const STATS=root.STATS||{count:GAMES.length,hours:GAMES.reduce((a,g)=>a+g.hours,0),unplayed:GAMES.filter(g=>!g.hours).length};
-const TAGS=root.TAGS||{names:[],by:{}},CRITICS=root.CRITICS||{outlets:[],by:{}},ART=root.ART||{};
+const TAGS=root.TAGS||{names:[],by:{}},CRITICS=root.CRITICS||{outlets:[],by:{}},ART=root.ART||{},LENGTHS=root.LENGTHS||{};
 const BY_ID=new Map(GAMES.map(g=>[g.appid,g]));
 export const gameById=id=>BY_ID.get(+id);
 export const DAY=86400000;
@@ -30,7 +30,7 @@ export const db={
 export const saveSettings=()=>save('gpSettings',db.settings);
 
 /* ---------- Tonight: the sentence and the fine-tuning under it ---------- */
-export const DEFAULTS={time:'any',mood:'any',energy:'normal',device:'any',company:'any',play:'under2',rating:'80',critics:'0',deck:'tonight',
+export const DEFAULTS={time:'any',length:'any',mood:'any',energy:'normal',device:'any',company:'any',play:'under2',rating:'80',critics:'0',deck:'tonight',
   risk:'balanced',special:'none',tier:'all',size:'20',recent:'10',cooldown:'7',weighted:true,favs:false,pins:false,noReroll:false,terms:[],typed:null};
 // typed: what a typed request changed among the lasting settings, as {setting: value before it}. It ends with the request.
 const LASTING=['device','play','rating','critics','size','recent','cooldown','weighted']; // the rest is about tonight and expires
@@ -98,6 +98,25 @@ export const outletScore=(g,i)=>CRITICS.by[g.appid]?.s?.find(x=>x[0]===i)||null;
 /* Takes the whole entry: a remaster without averages of its own only has the original's reviews, and has to say so. */
 export const verdict=({c,of,mc,oc})=>{const it=of&&!mc&&!oc?'the original':'it';return c>=90?`Critics adored ${it}`:c>=80?`Critics loved ${it}`:c>=70?`Critics liked ${it}`:c>=60?`Critics were split${it==='it'?'':' on the original'}`:`Critics were not kind${it==='it'?'':' to the original'}`};
 
+/* ---------- How long a game takes. Built by tools/update_lengths.py. ----------
+   hours is what is shown: IGDB's time to finish the story (finish: true) or, without it, the typical playtime from SteamSpy.
+   sure is what the filters use: hours, or 0 where the typical playtime mostly says how soon people gave up. */
+export function lengthOf(g){
+  const l=LENGTHS[g.appid];if(!l)return null;const [typical=0,settled=0,hltb=0,story=0,normal=0,all=0]=l,finish=story||normal;
+  return {typical,hltb,story,normal,all,finish:!!finish,hours:finish||typical,sure:finish||(settled?typical:0)};
+}
+export const TIMED=Object.values(LENGTHS).some(l=>l[3]||l[4]); // whether real times to finish have been loaded
+const ENDLESS=['MMORPG','Massively Multiplayer','Battle Royale','MOBA','e-sports'];
+export const noEnd=g=>info(g).mpOnly||ENDLESS.some(t=>info(g).steam.has(t));
+export const lengthText=h=>h<1?`${Math.max(5,Math.round(h*12)*5)} min`:h<10?`${+h.toFixed(1)} h`:`${Math.round(h)} h`;
+const LENGTH={evening:4.5,weekend:12,weeks:25};
+/* A game without an end never fits an upper limit, whatever its players have on the clock. */
+export function lengthFits(g,want){
+  const l=lengthOf(g);if(want==='any')return true;if(want==='long')return noEnd(g)||(l?.hours||0)>=25;return !!l?.sure&&l.sure<=LENGTH[want]&&!noEnd(g);
+}
+/* Played for most of its usual length, or a little past it, and never called finished. */
+export const nearlyDone=g=>{const h=lengthOf(g)?.sure||0;return h>=3&&!noEnd(g)&&g.hours>=h*.6&&g.hours<h*1.25&&!['finished','dropped'].includes(statusOf(g))};
+
 /* ---------- Similarity: games described by their Steam tags, rare tags counting most ---------- */
 const vectors=new Map(),df=new Map();
 for(const row of Object.values(TAGS.by))for(const i of row)df.set(i,(df.get(i)||0)+1);
@@ -159,6 +178,7 @@ function rules(F){
   if(F.mood!=='any')out.push(['mood',g=>info(g).moods.has(F.mood)]);
   if(F.special!=='none')out.push(['special',SPECIAL[F.special]]);
   if(+F.rating)out.push(['rating',g=>g.rating==null||g.rating>=+F.rating]);
+  if(F.length!=='any')out.push(['length',g=>lengthFits(g,F.length)]);
   if(+F.critics)out.push(['critics',g=>(criticScore(g)??0)>=+F.critics]);
   if(F.tier!=='all')out.push(['tier',g=>g.tier===F.tier]);
   if(F.risk==='safe')out.push(['risk',g=>(g.rating||0)>=82&&g.score>=58]);
@@ -237,6 +257,12 @@ export function reasons(g,F=tonight){
     :h<2?`You played it for ${h.toFixed(1)} hours, not long enough to judge it.`
     :h<10?`You are ${h.toFixed(1)} hours in, so there is something to come back to.`
     :`You already have ${Math.round(h)} hours in it.`);
+  const l=lengthOf(g);if(l?.hours){
+    const t=lengthText(l.hours),far=h>=l.hours*.1&&h<l.hours,fit=l.hours<=4.5?'one evening':l.hours<=12?'a weekend':'';
+    out.push(noEnd(g)?`It has no end, and the typical player has ${t} in it.`
+      :l.finish?`The story takes about ${t}${far?`, so you are roughly ${Math.round(h/l.hours*100)}% through`:fit&&h<1?`, so ${fit} would do`:''}.`
+      :h>l.hours*1.25?`The typical player stops at about ${t}, so you have gone further than most.`:`The typical player spends about ${t} with it.`);
+  }
   if(g.rating!=null){
     const p=betterThan(g.rating);
     out.push(p>=.95?`At ${g.rating.toFixed(0)}% on SteamDB it is among the best-rated things you own.`
@@ -253,7 +279,7 @@ export function reasons(g,F=tonight){
   else if(F.energy==='dead'&&(i.moods.has('chill')||i.moods.has('brainoff'))&&!i.moods.has('souls')&&!i.steam.has('Difficult')&&!i.steam.has('Souls-like'))out.push('It will not ask much of you.');
   if(isJailed(g))out.push(`You have turned it down ${dodges} times now.`);
   else if(db.pins.has(g.appid))out.push('You pinned it, so part of you wants this.');
-  return out.slice(0,5);
+  return out.slice(0,6);
 }
 
 /* ---------- Decks: what a picking game is played with ---------- */
@@ -262,6 +288,8 @@ export const DECKS={
   tonight:['Tonight’s range',()=>pool()],
   darlings:['Critics loved it, you never played it',()=>eligible().filter(g=>(criticScore(g)??0)>=85&&statusOf(g)==='unplayed')],
   finish:['Started and left',()=>eligible().filter(g=>g.hours>=3&&g.hours<=35&&!['finished','dropped'].includes(statusOf(g))&&(info(g).moods.has('story')||info(g).session==='long'))],
+  evening:['Done in one evening',()=>eligible().filter(g=>lengthFits(g,'evening')&&g.hours<1&&((g.rating||0)>=80||(criticScore(g)||0)>=75))],
+  nearly:['Probably close to the end',()=>eligible().filter(nearlyDone)],
   short:['Short sessions',()=>eligible().filter(g=>info(g).session==='quick'&&(g.rating||0)>=80&&g.hours<5)],
   coop:['Co-op with friends',()=>eligible().filter(g=>g.coop&&(g.rating||0)>=75)],
   couch:['Couch co-op',()=>eligible().filter(g=>g.coop&&(g.cm||'').includes('l'))],

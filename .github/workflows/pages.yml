@@ -26,8 +26,8 @@ jobs:
           node-version: 22
       - name: Check syntax
         run: |
-          for f in js/*.js js/toys/*.js sw.js library.js tags.js critics.js; do node --check "$f"; done
-          python -m py_compile tools/update_library.py tools/update_critics.py
+          for f in js/*.js js/toys/*.js sw.js library.js tags.js critics.js lengths.js; do node --check "$f"; done
+          python -m py_compile tools/update_library.py tools/update_critics.py tools/update_lengths.py
       - name: Test the picking logic and the data
         run: |
           node --test tests/*.mjs
@@ -52,7 +52,7 @@ jobs:
           forgotten = [str(f) for f in Path('js').rglob('*.js') if str(f) not in core]
           if forgotten:
               raise SystemExit('Not cached for offline use: ' + ', '.join(forgotten))
-          for asset in ['library.js', 'tags.js', 'critics.js', 'js/main.js', 'styles.css', 'manifest.webmanifest']:
+          for asset in ['library.js', 'tags.js', 'critics.js', 'lengths.js', 'js/main.js', 'styles.css', 'manifest.webmanifest']:
               if asset not in html:
                   raise SystemExit(asset + ' is not loaded by index.html')
           print(f'Validated {len(used)} UI ids and {len(core)} offline files')

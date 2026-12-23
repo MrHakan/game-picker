@@ -1,12 +1,12 @@
 // Offline support. App files: network first (so library updates show up at once), cache as fallback.
 // Steam artwork: cache first, always fetched with CORS so the canvas toys can draw it.
-const CACHE='game-picker-v5';
+const CACHE='game-picker-v6';
 const ART='game-picker-art-v1';
 const ART_LIMIT=2600; // room for every cover, plus the pictures seen on game pages
 const CORE=[
-  './','./index.html','./styles.css','./library.js','./tags.js','./critics.js','./about.json',
+  './','./index.html','./styles.css','./library.js','./tags.js','./critics.js','./lengths.js','./about.json',
   './js/main.js','./js/core.js','./js/ask.js','./js/ui.js','./js/sfx.js','./js/tonight.js','./js/sheet.js','./js/home.js','./js/press.js','./js/views.js','./js/chart.js',
-  './js/toys/index.js','./js/toys/wheel.js','./js/toys/swipe.js','./js/toys/knockout.js','./js/toys/pack.js','./js/toys/slots.js','./js/toys/claw.js','./js/toys/drop.js','./js/toys/mind.js','./js/toys/duel.js','./js/toys/blur.js','./js/toys/sea.js',
+  './js/toys/index.js','./js/toys/wheel.js','./js/toys/swipe.js','./js/toys/knockout.js','./js/toys/pack.js','./js/toys/slots.js','./js/toys/claw.js','./js/toys/drop.js','./js/toys/mind.js','./js/toys/duel.js','./js/toys/blur.js','./js/toys/sea.js','./js/toys/hourglass.js',
   './manifest.webmanifest','./icon.svg',
   './fonts/commissioner-latin.woff2','./fonts/commissioner-latin-ext.woff2','./fonts/commissioner-flair-latin.woff2','./fonts/commissioner-flair-latin-ext.woff2'
 ];
