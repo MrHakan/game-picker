@@ -20,7 +20,7 @@ export default {id:'hourglass',name:'Hourglass',line:'Say how long the game may 
   function fill(){
     const h=STEPS[at],f=fits(h),picked=core.draw(f.list,12);grains=picked.map((g,i)=>{const s=seat(i,picked.length);const o={g,x:s[0],y:s[1],a:(Math.random()-.5)*.3,s:1,im:null,to:s};coverPicture(g).then(im=>{o.im=im});return o});
     $('#hText',el).textContent=`${plural(h,'hour')}, ${SAY(h)}`;range.setAttribute('aria-valuetext',plural(h,'hour'));
-    note.textContent=f.close>=3?`${plural(f.close,'game')} in this deck ${f.close===1?'keeps':'keep'} people busy for about that long.`:`${f.longer?'Hardly anything here is that short':'Hardly anything here takes that long'}, so these are the ${picked.length} closest.`;
+    note.classList.toggle('far',f.close<3);note.textContent=f.close>=3?`${plural(f.close,'game')} in this deck ${f.close===1?'keeps':'keep'} people busy for about that long.`:`${f.longer?'Hardly anything here is that short':'Hardly anything here takes that long'}, so these are the ${picked.length} closest.`;
   }
   function flip(){
     if(run||dead)return;const {game,chance}=core.choose(grains.map(o=>o.g)),win=grains.find(o=>o.g===game),order=[...core.shuffled(grains.filter(o=>o!==win)),win];cast();for(const b of [button,range])b.setAttribute('aria-disabled','true');note.textContent='Time starts now.';

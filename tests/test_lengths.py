@@ -6,6 +6,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
 import update_lengths as u  # noqa: E402
+import update_critics as critics  # noqa: E402
 import update_library as lib  # noqa: E402
 
 
@@ -194,6 +195,19 @@ class NewGames(unittest.TestCase):
         cache = {'1': {'since': '2026-01-01'}}
         self.assertTrue(self.day(cache, [{'appid': 1}]))
         self.assertFalse(self.day(cache, [{'appid': 1}]))
+
+
+class StoreRefuses(unittest.TestCase):
+    def test_new_games_do_not_use_up_the_day(self):
+        slept, down = [], lib.urllib.error.HTTPError('u', 429, 'busy', {}, None)
+        rows = [{'appid': a, 'fresh': True, 'price': None, 'capHash': None} for a in range(12)]
+        meta = {str(a): {'s': {}} for a in range(12)}
+        with mock.patch.object(lib.urllib.request, 'urlopen', side_effect=down), mock.patch.object(lib.time, 'sleep', slept.append), mock.patch('builtins.print'):
+            lib.complete_new_games(rows, {}, 'tr')
+            critics.steam_metacritic(list(meta), meta, {'5': {'mc': 88}})
+        self.assertLess(sum(slept), 600)
+        self.assertTrue(all(m['retry'] for m in meta.values()))
+        self.assertEqual(meta['5']['mc'], 88)
 
 
 class Prices(unittest.TestCase):

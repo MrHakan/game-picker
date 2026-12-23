@@ -137,11 +137,30 @@ test('typed requests become filters',()=>{
     ['iki saatte biten oyun',{length:'evening'},[]],
     ['10 saatin altında biten',{length:'weekend'},[]],
     ['50+ saatlik oyun',{length:'long'},[]],
-    ['1 saat 30 dakikam var',{time:'180'},[]]
+    ['1 saat 30 dakikam var',{time:'180'},[]],
+    ['I have two and a half hours',{time:'180'},[]],
+    ['a 2 hour gaming session with friends',{time:'180',company:'friends'},[]],
+    ['5 hours alone tonight',{time:'night',company:'solo'},[]],
+    ["doesn't take 40+ hours",{length:'weeks'},[]],
+    ['looking for a 10 hour rpg',{length:'weekend'},['RPG']],
+    ['with a 6 hour story',{length:'weekend',mood:'story'},[]],
+    ["beat 'em up in an evening",{length:'evening'},["Beat 'em up"]],
+    ['something I can finish over the weekend',{length:'weekend'},[]],
+    ['something I can finish today',{length:'evening'},[]],
+    ['korku ve uzun olmasın',{length:'weekend'},['!horror']],
+    ['korku sevmem',{},['!horror']],
+    ['uzun açık dünya oyunu istemiyorum',{length:'weekend'},['Open World']],
+    ['2 saatten fazla oynamak istemiyorum',{time:'180'},[]],
+    ['en az 2 saat oynamak istiyorum',{time:'180'},[]],
+    ['on beş saatlik oyun',{length:'weeks'},[]],
+    ['20 saat üstü rpg',{length:'long'},['RPG']],
+    ['40 saat altı rpg',{length:'weeks'},['RPG']],
+    ['arkadaşlarla 2 saatlik bir oturum',{company:'friends',time:'180'},[]]
   ];
   for(const [text,set,terms] of cases){const r=parse(text);assert.deepEqual(r.set,set,text);assert.deepEqual(r.terms.map(t=>t.type==='like'?'like':(t.not?'!':'')+t.id),terms,text);assert.deepEqual(r.unknown,[],text)}
   assert.deepEqual(parse('spicy horror').unknown,['spicy']);
   for(const t of ['longer than one evening','bir akşamda bitmeyen'])assert.deepEqual([parse(t).set,parse(t).unknown],[{},['longer than one evening']],t);
+  const t0=Date.now();parse('finish a game in '+'1'.repeat(60));assert.ok(Date.now()-t0<500,'a run of digits does not freeze the page');
   assert.equal(parse("I don't know maybe horror").set.mood,'horror');
   assert.deepEqual(parse('like bridge constructor').terms,[]);
 });

@@ -23,7 +23,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90   # a normal run takes about two; a store that refuses all day takes longer
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,9 +39,11 @@ jobs:
           fi
       - name: Critic reviews and art for new games
         continue-on-error: true   # playtimes are worth saving without it
+        timeout-minutes: 25
         run: python3 tools/update_critics.py
       - name: How long games take
         continue-on-error: true   # playtimes are worth saving without it
+        timeout-minutes: 15
         env:
           IGDB_CLIENT_ID: ${{ secrets.IGDB_CLIENT_ID }}
           IGDB_CLIENT_SECRET: ${{ secrets.IGDB_CLIENT_SECRET }}

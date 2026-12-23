@@ -297,10 +297,15 @@ def rows_from_public_profile(steamid, prev, prev_profile):
 
 def complete_new_games(rows, cache, country):
     """Price and capsule art path for games the library has not seen before."""
-    for r in [r for r in rows if r.get('fresh')]:
+    misses = 0
+    for r in [r for r in rows if r.get('fresh') and (r['price'] is None or not r['capHash'])]:
+        if misses == 2:
+            print('The Steam store does not answer; the rest is for the next run.')
+            break
         d = fetch_json(f"https://store.steampowered.com/api/appdetails?appids={r['appid']}"
                        f'&filters=basic,price_overview&cc={country}&l=english')
-        data = ((d or {}).get(str(r['appid'])) or {}).get('data')
+        misses = 0 if isinstance(d, dict) else misses + 1
+        data = ((d if isinstance(d, dict) else {}).get(str(r['appid'])) or {}).get('data')
         if isinstance(data, dict):
             price = data.get('price_overview')
             if price and isinstance(price.get('initial'), int):
@@ -643,7 +648,7 @@ def build(page_path, fetch, steam_key=None, steamid=None, country='tr', public=F
         aff = legacy_affinity(old) if old else False
         x = enrich(r, cache.get(str(r['appid'])))
         if old:
-            tier = 'played' if h >= 10 else new_tier(r['rating'], h, aff) if r.get('fresh') else old.get('tier', 'try')
+            tier = 'played' if h >= 10 else new_tier(r['rating'], h, aff) if r.get('fresh') or (cache.get(str(r['appid'])) or {}).get('rs') else old.get('tier', 'try')
             if old.get('tier') != tier:
                 moved.append(f"{r['name']}: {old.get('tier')} -> {tier}")
         else:
@@ -705,7 +710,7 @@ def build(page_path, fetch, steam_key=None, steamid=None, country='tr', public=F
         print(f'Library unchanged ({len(out)} games); library.js left as it is.')
         return
     if public:  # the library itself is still the last full snapshot
-        if read:
+        if read and any(g['hours'] != (prev.get(g['appid']) or {}).get('hours') for g in out):
             profile['recent'] = date.today().isoformat()
         source = profile.get('source', source)
     else:

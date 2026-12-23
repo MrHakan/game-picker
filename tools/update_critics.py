@@ -30,10 +30,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, 'tools', 'critics-meta.json')
-STEAM_CACHE = os.path.join(ROOT, 'tools', 'steam-meta.json')
 OUT = os.path.join(ROOT, 'critics.js')
 ABOUT = os.path.join(ROOT, 'about.json')
 
@@ -84,9 +84,11 @@ def fetch(url, data=None, tries=9):
             if e.code not in (429, 500, 502, 503, 504):
                 return None
             after = (e.headers or {}).get('Retry-After') or ''
-            time.sleep(min(90, max(int(after if after.isdigit() else 0), 6 * (n + 1))))
+            wait = min(90, max(int(after if after.isdigit() else 0), 6 * (n + 1)))
         except (OSError, ValueError, http.client.HTTPException):
-            time.sleep(5 * (n + 1))
+            wait = 5 * (n + 1)
+        if n < tries - 1:
+            time.sleep(wait)
     return None
 
 
@@ -384,12 +386,18 @@ def read_item(item):
     return r
 
 
-def steam_metacritic(ids, meta):
+def steam_metacritic(ids, meta, before):
+    misses = 0
     for i in ids:
-        d = fetch(f'https://store.steampowered.com/api/appdetails?appids={i}&filters=metacritic', tries=4)
-        if d is None:
+        # Two unanswered questions in a row and the store is down: the rest waits for the next run.
+        d = fetch(f'https://store.steampowered.com/api/appdetails?appids={i}&filters=metacritic', tries=3) if misses < 2 else None
+        if not isinstance(d, dict):
+            misses += 1
             meta[i]['retry'] = 1
+            if (before.get(i) or {}).get('mc'):
+                meta[i]['mc'] = before[i]['mc']
             continue
+        misses = 0
         data = (d.get(i) or {}).get('data')
         if isinstance(data, dict) and (data.get('metacritic') or {}).get('score'):
             meta[i]['mc'] = data['metacritic']['score']
@@ -445,13 +453,16 @@ def save(meta):
 
 
 def update(meta, todo, names):
+    before = {i: dict(meta[i]) for i in todo if i in meta}
     items, steam_ok = steam_items(todo)
     articles, averages, wikidata_ok = wikidata(todo, names)
     articles.update({i: t for i, t in ARTICLES.items() if i in todo})
     guesses = {}
     for i in todo:
         old = meta.get(i) or {}
-        m = {**{k: old[k] for k in ('d', 'shots', 'p', 'h', 'by') if k in old}, **items.get(i, {}), 's': {}}
+        m = {**{k: old[k] for k in ('d', 'shots', 'p', 'h', 'by', 'seen') if k in old}, **items.get(i, {}), 's': {}}
+        if i not in meta:
+            m['seen'] = date.today().isoformat()
         if i in wikidata_ok:
             m.update({k: v for k, v in averages.get(i, {}).items() if k != 'pc'}, s=dict(averages.get(i, {}).get('s', {})))
         else:
@@ -495,7 +506,7 @@ def update(meta, todo, names):
             meta[i]['retry'] = 1
             if old.get('s') and len(old['s']) > len(meta[i]['s']):  # keep what is known until there is an answer
                 meta[i].update({k: old[k] for k in ('s', 'w', 'of', 'mc', 'oc', 'rec') if k in old})
-    steam_metacritic([i for i in todo if 'mc' not in meta[i] and (critic_score(meta[i])[0] is None or meta[i].get('of'))], meta)
+    steam_metacritic([i for i in todo if 'mc' not in meta[i] and (critic_score(meta[i])[0] is None or meta[i].get('of'))], meta, before)
 
 
 def main():
@@ -508,9 +519,9 @@ def main():
     ids = list(names)
     meta = json.load(open(CACHE, encoding='utf-8')) if os.path.exists(CACHE) else {}
     if not args.offline:
-        # New games are asked about every day at first (see settle_new_games in update_library.py): reviews and art come later.
-        steam = json.load(open(STEAM_CACHE, encoding='utf-8')) if os.path.exists(STEAM_CACHE) else {}
-        early = lambda i: 'since' in (steam.get(i) or {}) and (not meta[i].get('p') or critic_score(meta[i])[0] is None)
+        # Reviews and art come a while after a release, so new games are asked about every day for a month.
+        month = (date.today() - timedelta(days=30)).isoformat()
+        early = lambda i: (meta[i].get('seen') or '') > month and (not meta[i].get('p') or len(meta[i].get('s') or {}) < 3)
         todo = ids if args.all else [i for i in ids if i not in meta or meta[i].get('retry') or early(i)]
         print(f'Looking up {len(todo)} games')
         if todo:

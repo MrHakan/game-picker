@@ -28,7 +28,7 @@ export function playPage(el,id,app){
   const toy=TOYS.find(t=>t.id===id)||TOYS[0];let stop=()=>{},ctx=null,won=null,read=null;
   el.innerHTML=`<header class="play-head t-${toy.id}"><a class="btn icon" href="#home" aria-label="Back to all toys">${icon('back')}</a><div><h2>${toy.name}</h2><p>${toy.line}</p></div></header>
     <div class="deckbar"><label class="inline-field"><span>Playing with</span><select id="deck" aria-label="Playing with"></select></label><span id="deckNote"></span><button class="btn small" type="button" id="tune">${icon('tune')}Change</button></div>
-    <div class="stage t-${toy.id}${toy.wide?' wide':''}" id="stage"></div><section class="others"><h3>Try another</h3>${toyBox(core.draw(core.GAMES.filter(g=>g.wheelEligible&&g.rating>80),14),toy.id)}</section>`;
+    <div class="stage t-${toy.id}${toy.wide?' wide':''}" id="stage" tabindex="-1"></div><section class="others"><h3>Try another</h3>${toyBox(core.draw(core.GAMES.filter(g=>g.wheelEligible&&g.rating>80),14),toy.id)}</section>`;
   const start=()=>{
     stop();won=read=null;if(!core.deckNames().some(([k])=>k===tonight.deck)){tonight.deck='tonight';core.saveTonight()}/* its collection was deleted */const games=core.deck(),stage=$('#stage',el);stage.innerHTML='';
     $('#deck',el).innerHTML=core.deckNames().map(([k,n])=>`<option value="${esc(k)}" ${tonight.deck===k?'selected':''}>${esc(n)} (${core.deck(k).length})</option>`).join('');
@@ -38,7 +38,7 @@ export function playPage(el,id,app){
   };
   $('#deck',el).onchange=e=>{tonight.deck=e.target.value;core.saveTonight();start()};$('#tune',el).onclick=()=>{stop();stop=()=>{};app.tune(start)}; // whatever was running belongs to the old choice
   // Back from a pick: a fresh round is waiting. The wheel can simply be spun again.
-  const closed=()=>{if((won&&!toy.keeps)||[won,read].some(g=>g&&core.isCooling(g)))start();if(document.activeElement===document.body||!document.activeElement)$('#stage .sail:not(:disabled)',el)?.focus({preventScroll:true})};bus.addEventListener('closed',closed);
+  const closed=()=>{if((won&&!toy.keeps)||[won,read].some(g=>g&&core.isCooling(g)))start();if(document.activeElement===document.body||!document.activeElement)$('#stage',el)?.focus({preventScroll:true})};bus.addEventListener('closed',closed);
   // Tell the styles how much height is really left for the toy, whatever bars and notes are showing above it.
   const fit=()=>{const narrow=innerWidth<960;el.style.setProperty('--room',`calc(100svh - ${Math.round($('#stage',el).getBoundingClientRect().top+scrollY+(narrow?62+94:112))}px)`)},watch=new ResizeObserver(fit);
   for(const bar of [$('#sessionBanner'),$('#commitmentBar'),$('.deckbar',el),$('.play-head',el)])watch.observe(bar);fit();

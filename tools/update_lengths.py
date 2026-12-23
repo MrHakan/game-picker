@@ -57,9 +57,11 @@ def fetch(url, data=None, headers=None, tries=5):
                 print(f'{urllib.parse.urlsplit(url).netloc} answered {e.code}')
                 return None
             after = (e.headers or {}).get('Retry-After') or ''
-            time.sleep(min(60, max(int(after if after.isdigit() else 0), 3 * (n + 1))))
+            wait = min(60, max(int(after if after.isdigit() else 0), 3 * (n + 1)))
         except (OSError, ValueError, http.client.HTTPException):
-            time.sleep(3 * (n + 1))
+            wait = 3 * (n + 1)
+        if n < tries - 1:
+            time.sleep(wait)
     return None
 
 
