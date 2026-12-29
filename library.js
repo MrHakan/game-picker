@@ -200,7 +200,7 @@ window.GAMES=[
 {"appid":563560,"name":"Alien Swarm: Reactive Drop","hours":2.2,"rating":92.77,"tier":"try","score":71.8,"price":0.0,"coop":1,"cm":"on","mp":1,"ctl":2,"m":["sweat","brainoff","multi"],"tags":["Twin Stick Shooter","PvE","Co-op"]},
 {"appid":346900,"name":"AdVenture Capitalist","hours":2.2,"rating":86.13,"tier":"try","score":67.0,"price":0.0,"m":["strategy","sandbox","brainoff"],"s":"quick","tags":["Idler","Incremental","Automation"]},
 {"appid":508440,"name":"Totally Accurate Battle Simulator","hours":2.1,"rating":96.53,"tier":"try","score":74.5,"price":8.99,"mp":1,"ctl":1,"m":["strategy","sandbox"],"s":"long","tags":["Sandbox","War","Strategy"]},
-{"appid":1280770,"name":"Redmatch 2","hours":2.1,"rating":90.61,"tier":"try","score":70.2,"price":0.0,"mp":2,"m":["multi"]},
+{"appid":1280770,"name":"Redmatch 2","hours":2.1,"rating":90.61,"tier":"try","score":70.2,"price":0.0,"mp":2,"m":["sweat","multi"],"s":"quick","tags":["FPS","Arena Shooter","Shooter"]},
 {"appid":967250,"name":"DOKA 2 KISHKI EDITION","hours":2.0,"rating":80.67,"tier":"try","score":63.1,"price":2.19,"m":["brainoff"],"s":"long","tags":["RPG","Survival","FPS"],"noLib":1},
 {"appid":393380,"name":"Squad","hours":2.0,"rating":80.42,"tier":"try","score":62.9,"price":24.99,"coop":1,"cm":"o","mp":2,"ctl":1,"m":["strategy","sweat","multi"],"tags":["Military","FPS","PvP"],"ch":"e069cbeca98b633002e2d2202b4cc4ae58138549"},
 {"appid":278360,"name":"A Story About My Uncle","hours":2.0,"rating":89.62,"tier":"try","score":69.5,"price":9.89,"ctl":2,"m":["story","brainoff"],"s":"long","tags":["Parkour","Platformer","Story Rich"]},
